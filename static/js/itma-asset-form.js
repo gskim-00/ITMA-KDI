@@ -20,6 +20,23 @@
         }
     }
 
+    // IP/Subnet: X.X.X.X/X, Mac address: 16진수 12자리를 2자리마다 하이픈으로 (서버 _validate_network_fields와 같은 규칙)
+    const IP_SUBNET_PATTERN = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})\/(\d{1,2})$/;
+    const MAC_PATTERN = /^([0-9A-F]{2}-){5}[0-9A-F]{2}$/;
+
+    function isValidIpSubnet(value) {
+        const text = String(value || "").trim();
+        if (!text) return true;
+        const matched = text.match(IP_SUBNET_PATTERN);
+        if (!matched) return false;
+        return matched.slice(1, 5).every((part) => Number(part) <= 255) && Number(matched[5]) <= 32;
+    }
+
+    function formatMacInput(value) {
+        const hex = String(value || "").replace(/[^0-9a-fA-F]/g, "").toUpperCase().slice(0, 12);
+        return (hex.match(/.{1,2}/g) || []).join("-");
+    }
+
     class ItmaAssetForm {
         constructor() {
             this.page = document.getElementById("itmaAssetFormPage");
@@ -42,8 +59,8 @@
             if (!this.page || !this.form) return;
             this.showStoredFlash();
             document.getElementById("btnItmaFormSave")?.addEventListener("click", () => this.save(false));
-            document.getElementById("btnItmaFormSaveList")?.addEventListener("click", () => this.save(true));
-            document.getElementById("btnItmaFormCancel")?.addEventListener("click", () => this.leave(LIST_URL));
+            // '목록': 저장하지 않고 목록으로 이동 (변경 내용이 있으면 확인)
+            document.getElementById("btnItmaFormList")?.addEventListener("click", () => this.leave(LIST_URL));
             document.getElementById("itmaFormBackLink")?.addEventListener("click", (e) => {
                 e.preventDefault();
                 this.leave(LIST_URL);
@@ -53,6 +70,7 @@
                 this.save(false);
             });
             this.form.addEventListener("input", (e) => this.clearFieldError(e.target));
+            this.bindNetworkInputs();
             this.field("base", "category")?.addEventListener("change", () => {
                 this.loadSpecForms().catch((error) => this.showError(error.message));
             });
@@ -128,6 +146,7 @@
 
             this.customColumns = Array.isArray(data.custom_columns) ? data.custom_columns : [];
             this.renderCustomFields();
+            this.nextAssetCode = String(data.next_asset_code || "");
         }
 
         renderCustomFields() {
@@ -150,6 +169,20 @@
             wrap.querySelectorAll("input").forEach((input) => {
                 input.disabled = !canManage;
                 input.dataset.lockedByPermission = canManage ? "" : "1";
+            });
+        }
+
+        bindNetworkInputs() {
+            // 입력 중 형식 정리: IP는 숫자·점·슬래시만, MAC은 16진수 12자리 + 하이픈 자동
+            const ipInput = this.field("details", "ip_address");
+            const macInput = this.field("details", "mac_address");
+            ipInput?.addEventListener("input", () => {
+                const cleaned = ipInput.value.replace(/[^0-9./]/g, "");
+                if (cleaned !== ipInput.value) ipInput.value = cleaned;
+            });
+            macInput?.addEventListener("input", () => {
+                const formatted = formatMacInput(macInput.value);
+                if (formatted !== macInput.value) macInput.value = formatted;
             });
         }
 
@@ -253,6 +286,13 @@
         }
 
         setUsageDefault() {
+            // 자산번호 미리보기: 실제 번호는 저장할 때 확정
+            const assetIdInput = this.field("base", "asset_id");
+            if (assetIdInput && this.nextAssetCode) {
+                assetIdInput.value = this.nextAssetCode;
+                const hint = document.getElementById("itmaFormAssetIdHint");
+                if (hint) hint.textContent = "자동 부여 — 저장 시 확정되며, 동시에 등록하면 번호가 달라질 수 있습니다.";
+            }
             const usageSelect = this.field("base", "usage_status");
             if (usageSelect && !usageSelect.value) usageSelect.value = "사용";
             const categorySelect = this.field("base", "category");
@@ -293,11 +333,6 @@
                 el.value = this.specValues[el.dataset.field] ?? "";
             });
 
-            const codeBadge = document.getElementById("itmaFormAssetCode");
-            if (codeBadge && item.asset_code) {
-                codeBadge.textContent = item.asset_code;
-                codeBadge.classList.remove("d-none");
-            }
             const meta = document.getElementById("itmaFormMeta");
             if (meta) {
                 meta.textContent = `등록 ${item.input_at || "-"}  ·  최종 수정 ${item.updated_at || "-"} (${item.updated_by || "-"})`;
@@ -314,11 +349,7 @@
                     el.disabled = false;
                 }
             });
-            ["btnItmaFormSave", "btnItmaFormSaveList"].forEach((id) => {
-                document.getElementById(id)?.classList.toggle("d-none", readonly);
-            });
-            const cancel = document.getElementById("btnItmaFormCancel");
-            if (cancel) cancel.textContent = readonly ? "목록으로" : "취소";
+            document.getElementById("btnItmaFormSave")?.classList.toggle("d-none", readonly);
             if (readonly) {
                 const title = document.getElementById("itmaFormTitle");
                 if (title) title.textContent = "자산 조회";
@@ -378,10 +409,8 @@
 
         setBusy(busy) {
             this.saving = busy;
-            ["btnItmaFormSave", "btnItmaFormSaveList"].forEach((id) => {
-                const btn = document.getElementById(id);
-                if (btn) btn.disabled = busy;
-            });
+            const saveBtn = document.getElementById("btnItmaFormSave");
+            if (saveBtn) saveBtn.disabled = busy;
         }
 
         async save(goToList) {
@@ -391,6 +420,14 @@
             const payload = this.collect();
             if (!payload.base.category) {
                 this.markFieldError("category", "카테고리를 선택해주세요.");
+                return;
+            }
+            if (!isValidIpSubnet(payload.details.ip_address)) {
+                this.markFieldError("ip_address", "IP/Subnet은 X.X.X.X/X 형식으로 입력해주세요. (예: 192.168.0.10/24)");
+                return;
+            }
+            if (payload.details.mac_address && !MAC_PATTERN.test(payload.details.mac_address)) {
+                this.markFieldError("mac_address", "Mac address는 16진수 12자리로 입력해주세요. (예: 00-11-22-AA-BB-CC)");
                 return;
             }
             this.setBusy(true);

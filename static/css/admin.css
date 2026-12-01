@@ -1463,3 +1463,43 @@
     margin: 0;
     line-height: 1;
 }
+
+/* 사이드바 그룹 접기/펼치기 (admin.js initializeSidebarGroups) */
+.sidebar-section-title[role="button"] {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    cursor: pointer;
+    user-select: none;
+}
+
+.sidebar-section-title[role="button"]:hover {
+    color: #495057;
+}
+
+.sidebar-section-title[role="button"]:focus-visible {
+    outline: 2px solid #0d6efd;
+    outline-offset: 2px;
+    border-radius: 4px;
+}
+
+.sidebar-section-toggle {
+    margin-left: auto;
+    font-size: 0.75rem;
+    transition: transform 0.15s ease;
+}
+
+.sidebar-section.is-collapsed .sidebar-section-toggle {
+    transform: rotate(-90deg);
+}
+
+.sidebar-section.is-collapsed .sidebar-menu {
+    display: none;
+}
+
+/* 모바일은 그룹 제목이 숨겨지므로 접힌 그룹도 메뉴를 표시 */
+@media (max-width: 768px) {
+    .sidebar-section.is-collapsed .sidebar-menu {
+        display: flex;
+    }
+}

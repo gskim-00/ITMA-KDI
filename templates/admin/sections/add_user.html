@@ -41,7 +41,7 @@
                             <div class="mb-3">
                                 <label class="form-label">비밀번호</label>
                                 <input type="password" name="password" class="form-control" autocomplete="new-password" required>
-                                <small class="text-muted">최소 6자 이상 입력하세요</small>
+                                <small class="text-muted d-block mt-1 password-policy-hint">{{ password_policy_hint }}</small>
                             </div>
                             <div class="mb-3">
                                 <label class="form-label">이메일</label>
@@ -84,7 +84,7 @@
                             </h6>
                             <ul class="mb-0">
                                 <li>사용자 ID는 중복되지 않아야 합니다</li>
-                                <li>비밀번호는 최소 6자 이상이어야 합니다</li>
+                                <li class="password-policy-hint">{{ password_policy_hint }}</li>
                                 <li>이메일은 선택사항입니다 (입력 시 환영 메일 발송)</li>
                                 <li>허용 IP를 지정하면 해당 IP 또는 대역에서만 로그인할 수 있습니다</li>
                                 <li>첫 로그인 후 비밀번호 변경을 권장합니다</li>
@@ -174,7 +174,7 @@
                                 <li>최대 500명까지 한 번에 등록 가능</li>
                                 <li>템플릿을 다운로드하여 형식 확인</li>
                                 <li>role은 정확히 입력 (대소문자 구분)</li>
-                                <li>비밀번호는 최소 6자 이상</li>
+                                <li class="password-policy-hint">{{ password_policy_hint }}</li>
                             </ul>
                         </div>
                     </div>

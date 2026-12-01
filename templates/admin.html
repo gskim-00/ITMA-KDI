@@ -7,7 +7,7 @@ ONE ITMA - 관리자 페이지
 {% endblock %}
 
 {% block extra_css %}
-<link rel="stylesheet" href="{{ url_for('static', filename='css/admin.css') }}?v=20261007b">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/admin.css') }}?v=20261201a">
 {% endblock %}
 
 {% block sidebar %}
@@ -361,8 +361,18 @@ ONE ITMA - 관리자 페이지
                         <input type="email" id="editEmail" class="form-control" autocomplete="email" placeholder="선택사항">
                     </div>
                     <div class="mb-3">
+                        <label class="form-label" for="editRole">권한</label>
+                        <select id="editRole" class="form-select">
+                            <option value="user">사용자 (user)</option>
+                            <option value="manager">매니저 (manager)</option>
+                            <option value="admin">관리자 (admin)</option>
+                        </select>
+                        <small class="text-muted">변경한 권한은 해당 사용자가 다음에 로그인할 때부터 적용됩니다. 본인 권한은 낮출 수 없고, 마지막 관리자는 다른 권한으로 바꿀 수 없습니다.</small>
+                    </div>
+                    <div class="mb-3">
                         <label class="form-label">새 비밀번호 <small class="text-muted">(변경하지 않으려면 비워두세요)</small></label>
                         <input type="password" id="editPassword" class="form-control" autocomplete="new-password">
+                        <small class="text-muted d-block mt-1 password-policy-hint">{{ password_policy_hint }}</small>
                     </div>
                     <div class="mb-3">
                         <label class="form-label">새 비밀번호 확인</label>
@@ -416,12 +426,12 @@ window.adminCsrfToken = "{{ csrf_token|default('', true) }}";
     };
 })();
 </script>
-<script src="{{ url_for('static', filename='js/admin.js') }}?v=20261117a"></script>
+<script src="{{ url_for('static', filename='js/admin.js') }}?v=20261201a"></script>
 <script src="{{ url_for('static', filename='js/email-handler.js') }}"></script>
 <script src="{{ url_for('static', filename='js/template-handler.js') }}"></script>
-<script src="{{ url_for('static', filename='js/security-settings.js') }}"></script>
+<script src="{{ url_for('static', filename='js/security-settings.js') }}?v=20261201a"></script>
 <script src="{{ url_for('static', filename='js/login-page-settings.js') }}?v=20260914a"></script>
-<script src="{{ url_for('static', filename='js/user-manager.js') }}?v=20260703b"></script>
+<script src="{{ url_for('static', filename='js/user-manager.js') }}?v=20261201a"></script>
 <script src="{{ url_for('static', filename='js/group-permissions.js') }}"></script>
 <script src="{{ url_for('static', filename='js/spec-forms-admin.js') }}?v=20261125b"></script>
 <script src="{{ url_for('static', filename='js/db_backup.js') }}"></script>

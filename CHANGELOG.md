@@ -6,6 +6,25 @@ ONE ITMA 변경 이력입니다. 버전 규칙과 작성 양식은 `AGENTS.md`�
 ## [Unreleased]
 - (다음 변경 사항을 여기에 먼저 적고, 배포 시 버전 번호를 붙입니다)
 
+## [1.4.0] - 2026-12-01 ([PLAN-20261125-02])
+### 추가
+- admin: 사용자 현황 › 사용자 정보 수정에서 권한(사용자/매니저/관리자) 변경 — 본인 권한 낮추기·마지막 관리자 변경 차단, 다음 로그인부터 적용, 감사 로그에 이전 → 이후 기록 (`blueprints/admin.py` `update_user`, `templates/admin.html`, `templates/admin/sections/user_list.html`, `static/js/user-manager.js`)
+- auth·admin: 비밀번호 입력란 아래 보안 정책 안내 — 신규 계정 등록(입력란·주의사항·일괄등록 팁), 사용자 정보 수정, 내 정보 변경, 프로필 비밀번호 변경, 강제 변경·초기 설정 화면. 정책 저장 시 관리자 화면 안내 즉시 갱신 (`utils/helpers.py` `describe_password_policy`, `app.py` context processor, `static/js/security-settings.js`, 템플릿 7종)
+- itma: IP/Subnet `X.X.X.X/X`(각 자리 0~255, 서브넷 0~32)·Mac address 16진수 12자리 형식 — 입력 중 정리(MAC 하이픈 자동·대문자), 저장 시 검사(추가/수정 화면, 상세정보 모달, 서버 API 3종). 엑셀 업로드는 MAC 자동 정리, 형식이 틀린 IP·MAC은 비우고 건수 안내 (`blueprints/ITMA.py` `_validate_network_fields`, `static/js/itma-asset-form.js`, `static/js/itma-handler.js`)
+- admin: 관리자 사이드바 그룹 접기/펼치기 — 처음에는 현재 메뉴 그룹만 펼침, 상태 기억, 드롭다운·주소 이동 시 해당 그룹 펼침, 키보드 동작 (`static/js/admin.js` `initializeSidebarGroups`, `static/css/admin.css`)
+### 변경
+- itma: **자산번호를 내부 자산 코드(ITMA-0000)와 통일, 등록 시 자동 부여** — 추가 화면은 다음 번호 미리보기·읽기 전용(저장 시 확정), 수정 화면 읽기 전용·중복 배지 제거, 엑셀 업로드는 행마다 자동 부여(입력값 무시·건수 안내), 단건/일괄 수정·이력 복원으로 자산번호 변경 불가 (`blueprints/ITMA.py` `save_asset_form`·`upload_assets`·`get_asset_form_options`, `static/js/itma-asset-form.js`, `templates/ITMA/asset_form.html`)
+- itma: 엑셀 기본 형식 26개 → **24개**(수정 일시·수정자 제외, 기본 정보 15 / 장비 정보 6 / 장비 상세 3), 사용자 지정 다운로드에서도 두 컬럼 제외. 이전 26개 파일 업로드 시 두 컬럼은 안내 없이 무시 (`ITMA_UPLOAD_TEMPLATE_COLUMNS`, `_match_upload_extra_columns`)
+- itma: 대시보드 집계에서 값이 빈 항목을 모든 분포(카테고리·제조사·보관 위치·사업장 등)에서 '미지정'으로 표시 (`_build_itma_dashboard_snapshot`)
+- itma: 자산 추가/수정 화면 버튼 [취소][저장][저장 후 목록] → [저장][목록] — '목록'은 저장하지 않고 목록으로 이동(변경 내용이 있으면 확인)
+- itma: 업로드 결과 문구에서 '자산번호 중복으로 미업로드' 제거(자동 부여로 발생하지 않음)
+- `?v=`: `itma-asset-form.js`·`itma-handler.js`·`admin.js`·`admin.css`·`security-settings.js`·`user-manager.js` 20261201a
+### DB
+- 스키마 변경 없음. 데이터: 기존 자산의 `itma_assets.asset_id`를 `asset_code`로 통일 — `migrations/2026-12-01_asset_id_unify.sql`(2026-12-01 실행: 6건 갱신, 다른 값 1건 `JIN-0002` → `ITMA-0004`는 변경 이력에 기록) + `_ensure_itma_table()` 보정(재실행 안전). 실행 전 백업 `backups/backup_20261201_153835_before_asset_id_unify.sql`
+### 검증
+- 컨테이너 내부 통합 테스트 28/28 PASS(쓰기 전부 롤백, 잔존 0건): 대시보드 '미지정', 엑셀 24컬럼·사용자 지정 제외·이전 파일 업로드, 자산번호 자동 부여(추가·수정·업로드·단건 수정 차단), IP·MAC 거부/정리(화면 저장·상세 저장·상세 필드·업로드), 비밀번호 안내·정책 저장 응답, 권한 변경·잘못된 권한·본인 강등·마지막 관리자 차단
+- Python AST 5종, `node --check` 5종 통과, BOM 없음
+
 ## [1.3.0] - 2026-11-25 ([PLAN-20261125-01])
 ### 추가
 - itma: 엑셀 다운로드 안내창 — 다운로드 › 선택 항목/모든 항목 선택 후 안내창에서 **사용자 지정 항목**(자산 목록에 표시된 항목·순서 그대로, 관리 버튼 제외) 또는 **기본 항목**(기본 형식 26개) 선택, 들어갈 항목 목록 표시 (`static/js/itma-handler.js` `openExcelNotice`·`downloadAll`·`downloadSelected`, `templates/ITMA/sections/itma_page.html`, `static/css/itma.css`)

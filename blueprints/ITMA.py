@@ -446,7 +446,8 @@ def _build_itma_dashboard_snapshot(cur, permissions=None):
 
     total = len(rows)
 
-    def normalize(value, fallback="??"):
+    # 값이 빈 항목은 모든 분포에서 '미지정'으로 표시
+    def normalize(value, fallback="미지정"):
         text = str(value or "").strip()
         return text if text else fallback
 
@@ -470,9 +471,6 @@ def _build_itma_dashboard_snapshot(cur, permissions=None):
     usage_in_use = status_counts.get("사용", 0) + status_counts.get("정상", 0)
     usage_not_in_use = status_counts.get("미사용", 0)
     site_rows = aggregate(8) if rows else []
-    for site_row in site_rows:
-        if site_row["name"] == "??":
-            site_row["name"] = "미지정"
 
     def fill_rate(index):
         if total == 0:
@@ -606,6 +604,19 @@ def _ensure_itma_table():
             UPDATE itma_assets
             SET updated_by = uploaded_by
             WHERE updated_by IS NULL
+            """
+        )
+        # 자산번호(asset_id)는 내부 자산 코드(asset_code, ITMA-0000)와 같은 값으로 통일 (2026-12-01)
+        cur.execute(
+            """
+            UPDATE itma_assets
+            SET asset_id = asset_code
+            WHERE COALESCE(asset_code, '') <> ''
+              AND asset_id IS DISTINCT FROM asset_code
+              AND NOT EXISTS (
+                  SELECT 1 FROM itma_assets other
+                  WHERE other.id <> itma_assets.id AND other.asset_id = itma_assets.asset_code
+              )
             """
         )
         cur.execute(
@@ -1701,6 +1712,48 @@ def _normalize_license_items(payload):
     return normalized_rows
 
 
+# IP/Subnet: X.X.X.X/X (각 자리 0~255, 서브넷 0~32), Mac address: 16진수 12자리 → AA-BB-CC-DD-EE-FF
+ITMA_IP_SUBNET_PATTERN = re.compile(r"^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})/(\d{1,2})$")
+ITMA_IP_FORMAT_MESSAGE = "IP/Subnet은 X.X.X.X/X 형식으로 입력해주세요. (예: 192.168.0.10/24)"
+ITMA_MAC_FORMAT_MESSAGE = "Mac address는 16진수 12자리로 입력해주세요. (예: 00-11-22-AA-BB-CC)"
+
+
+def _is_valid_ip_subnet(value):
+    """빈 값은 허용, 값이 있으면 X.X.X.X/X 형식만 허용"""
+    text = str(value or "").strip()
+    if not text:
+        return True
+    matched = ITMA_IP_SUBNET_PATTERN.match(text)
+    if not matched:
+        return False
+    octets = [int(part) for part in matched.groups()[:4]]
+    return all(0 <= octet <= 255 for octet in octets) and 0 <= int(matched.group(5)) <= 32
+
+
+def _normalize_mac_address(value):
+    """MAC을 AA-BB-CC-DD-EE-FF로 정리. 빈 값은 "", 16진수 12자리가 아니면 None"""
+    text = str(value or "").strip()
+    if not text:
+        return ""
+    hex_digits = re.sub(r"[^0-9A-Fa-f]", "", text).upper()
+    separators_only = re.sub(r"[0-9A-Fa-f:\-.\s]", "", text) == ""
+    if len(hex_digits) != 12 or not separators_only:
+        return None
+    return "-".join(hex_digits[index:index + 2] for index in range(0, 12, 2))
+
+
+def _validate_network_fields(values):
+    """IP·MAC 형식 검사 후 MAC 정리. 반환: (오류 필드, 오류 문구) 또는 (None, None)"""
+    if not _is_valid_ip_subnet(values.get("ip_address")):
+        return "ip_address", ITMA_IP_FORMAT_MESSAGE
+    if "mac_address" in values:
+        normalized_mac = _normalize_mac_address(values.get("mac_address"))
+        if normalized_mac is None:
+            return "mac_address", ITMA_MAC_FORMAT_MESSAGE
+        values["mac_address"] = normalized_mac
+    return None, None
+
+
 def _normalize_asset_details_payload(payload):
     data = payload or {}
     equipment_changes = _normalize_equipment_changes(data.get("equipment_changes"))
@@ -2160,7 +2213,8 @@ def _normalize_category(value):
     return text
 
 
-# 엑셀 기본 형식 26개: 업로드 템플릿·'기본 항목' 다운로드 공통 (기본 정보 17 / 장비 정보 6 / 장비 상세 3)
+# 엑셀 기본 형식 24개: 업로드 템플릿·'기본 항목' 다운로드 공통 (기본 정보 15 / 장비 정보 6 / 장비 상세 3)
+# 수정 일시·수정자는 업로드 시 자동 기록되므로 엑셀 항목에서 제외
 # (키, 헤더, 그룹, 종류) — 종류: base=itma_assets, detail=itma_asset_details, auto=자동 입력(업로드 시 무시)
 ITMA_UPLOAD_TEMPLATE_COLUMNS = [
     ("row_no", "번호", "기본 정보", "auto"),
@@ -2178,8 +2232,6 @@ ITMA_UPLOAD_TEMPLATE_COLUMNS = [
     ("sales_rep", "담당자", "기본 정보", "base"),
     ("usage_status", "운영상태", "기본 정보", "base"),
     ("manufacture_month", "제조년월", "기본 정보", "base"),
-    ("updated_at", "수정 일시", "기본 정보", "auto"),
-    ("updated_by", "수정자", "기본 정보", "auto"),
     ("used_group", "그룹", "장비 정보", "detail"),
     ("used_user", "사용자", "장비 정보", "detail"),
     ("user_position", "직급", "장비 정보", "detail"),
@@ -2269,7 +2321,7 @@ ITMA_EXCEL_LIST_DETAIL_PREFIX = "detail_"
 
 
 def _excel_basic_columns():
-    """기본 형식 26개 (업로드 템플릿·'기본 항목' 다운로드 공통)"""
+    """기본 형식 24개 (업로드 템플릿·'기본 항목' 다운로드 공통)"""
     return [
         {"key": key, "label": label, "group": group, "kind": kind}
         for key, label, group, kind in ITMA_UPLOAD_TEMPLATE_COLUMNS
@@ -2301,7 +2353,7 @@ def _load_excel_spec_items(cur, permissions=None):
 
 
 def _resolve_excel_columns(cur, permissions, column_keys=None):
-    """다운로드 컬럼 구성. column_keys가 None이면 기본 형식 26개, 있으면 허용된 키만 목록 순서대로"""
+    """다운로드 컬럼 구성. column_keys가 None이면 기본 형식 24개, 있으면 허용된 키만 목록 순서대로"""
     basic = _excel_basic_columns()
     if column_keys is None:
         return basic
@@ -2755,6 +2807,8 @@ def get_asset_form_options():
                 "usage_status_options": list(ITMA_USAGE_STATUS_OPTIONS),
                 "suggestions": suggestions,
                 "custom_columns": _load_custom_columns(cur),
+                # 추가 화면 자산번호 미리보기 (실제 번호는 저장 시 확정)
+                "next_asset_code": _next_asset_code(cur, "ITMA"),
                 "permissions": permissions,
             }
         )
@@ -2810,6 +2864,9 @@ def save_asset_form():
         new_base = {column: _parse_value_by_column(column, base_in.get(column)) for column in ITMA_FORM_BASE_FIELDS}
         new_base["category"] = category_row[0]
         new_details = {field: (_clean_text(details_in.get(field)) or "") for field in ITMA_FORM_DETAIL_FIELDS}
+        invalid_field, invalid_message = _validate_network_fields(new_details)
+        if invalid_field:
+            return jsonify({"success": False, "message": invalid_message, "field": invalid_field}), 400
         serial_value = new_details.get("serial_number") or ""
 
         old_item = None
@@ -2839,13 +2896,16 @@ def save_asset_form():
             detail_row = cur.fetchone()
             old_details = {field: ((detail_row[idx] or "") if detail_row else "") for idx, field in enumerate(ITMA_FORM_DETAIL_FIELDS)}
 
-        # 중복 검사: 자산번호(asset_id), 시리얼(기본·장비 상세)
+        # 자산번호는 내부 자산 코드(ITMA-0000)로 자동 부여 — 화면 입력값은 사용하지 않음
+        new_asset_code = None
+        if asset_pk:
+            new_base["asset_id"] = old_item.get("asset_code") or old_item.get("asset_id") or None
+        else:
+            new_asset_code = _next_asset_code(cur, "ITMA")
+            new_base["asset_id"] = new_asset_code
+
+        # 중복 검사: 시리얼(기본·장비 상세)
         exclude_id = asset_pk or 0
-        if new_base.get("asset_id"):
-            cur.execute("SELECT 1 FROM itma_assets WHERE id <> %s AND asset_id = %s LIMIT 1", (exclude_id, new_base["asset_id"]))
-            if cur.fetchone():
-                conn.rollback()
-                return jsonify({"success": False, "message": "이미 등록된 자산번호입니다.", "field": "asset_id"}), 400
         serial_key = _normalize_serial(serial_value)
         if serial_key:
             cur.execute(
@@ -2870,7 +2930,7 @@ def save_asset_form():
         base_values = [new_base[column] for column in ITMA_FORM_BASE_FIELDS] + [serial_value or None]
 
         if not asset_pk:
-            asset_code = _next_asset_code(cur, "ITMA")
+            asset_code = new_asset_code
             cur.execute(
                 f"""
                 INSERT INTO itma_assets ({", ".join(base_columns)}, asset_code, input_at, updated_at, uploaded_by, updated_by)
@@ -3360,6 +3420,8 @@ def _match_upload_extra_columns(cur, df, col_map, column_map_df=None):
             except (TypeError, ValueError):
                 continue
     auto_headers = {re.sub(r"\s+", "", label).lower() for _key, label, _group, kind in ITMA_UPLOAD_TEMPLATE_COLUMNS if kind == "auto"}
+    # 이전 양식(26개)의 수정 일시·수정자는 자동 기록 항목이라 안내 없이 무시
+    auto_headers.update({"수정일시", "수정자"})
 
     extras, ignored = [], []
     for position, column in enumerate(df.columns, start=1):
@@ -3451,6 +3513,8 @@ def upload_assets():
         spec_skipped = 0
         custom_saved = 0
         custom_skipped = 0
+        ignored_asset_id_values = 0
+        invalid_network_values = 0
 
         # 시리얼 중복 기준: 기본 정보(itma_assets)와 장비 상세(itma_asset_details) 시리얼 모두
         cur.execute(
@@ -3532,8 +3596,20 @@ def upload_assets():
                 "manufacture_month": _parse_month_date(cell(row, "manufacture_month")) if col_map.get("manufacture_month") else None,
             }
             detail_payload = {field: _clean_excel_text(cell(row, field)) for field in ITMA_UPLOAD_DETAIL_FIELDS}
+            if detail_payload.get("ip_address") and not _is_valid_ip_subnet(detail_payload["ip_address"]):
+                detail_payload["ip_address"] = None
+                invalid_network_values += 1
+            if detail_payload.get("mac_address"):
+                normalized_mac = _normalize_mac_address(detail_payload["mac_address"])
+                if normalized_mac is None:
+                    invalid_network_values += 1
+                detail_payload["mac_address"] = normalized_mac or None
 
-            asset_id_raw = payload.get("asset_id") or ""
+            # 자산번호는 내부 자산 코드로 자동 부여 — 엑셀의 자산번호 값은 무시(건수만 안내)
+            if payload.get("asset_id"):
+                ignored_asset_id_values += 1
+            payload["asset_id"] = None
+            asset_id_raw = ""
             if asset_id_raw and (asset_id_raw in existing_asset_ids or asset_id_raw in upload_asset_ids):
                 duplicate_target = "DB 자산번호"
                 if asset_id_raw in upload_asset_ids:
@@ -3577,6 +3653,7 @@ def upload_assets():
                 next_asset_code_seq += 1
                 generated_asset_code = _make_generated_asset_code(asset_code_seed, next_asset_code_seq)
             payload["asset_code"] = generated_asset_code
+            payload["asset_id"] = generated_asset_code
 
             now_ts = _to_db_timestamp(_now_local())
             cur.execute(
@@ -3702,6 +3779,10 @@ def upload_assets():
 
         conn.commit()
         extra_notes = []
+        if ignored_asset_id_values:
+            extra_notes.append(f"자산번호는 자동 부여되어 엑셀에 입력한 자산번호 {ignored_asset_id_values}건은 반영하지 않음")
+        if invalid_network_values:
+            extra_notes.append(f"형식이 맞지 않는 IP/Subnet·Mac address {invalid_network_values}건은 비워서 등록")
         if spec_saved or custom_saved:
             extra_notes.append(f"상세 스펙 값 {spec_saved}건·사용자 정의 값 {custom_saved}건 저장")
         if spec_skipped:
@@ -3726,7 +3807,6 @@ def upload_assets():
                 "success": True,
                 "message": (
                     f"업로드 완료: 추가 {inserted}건 / "
-                    f"자산번호 중복으로 미업로드 {skipped_asset_id_duplicates}건 / "
                     f"시리얼번호 중복으로 미업로드 {skipped_serial_duplicates}건"
                     + "".join(f" / {note}" for note in extra_notes)
                 ),
@@ -4051,7 +4131,6 @@ def update_asset(asset_id):
         "sales_rep",
         "usage_status",
         "manufacture_month",
-        "asset_id",
         "site",
     }
 
@@ -4453,6 +4532,12 @@ def update_asset_detail_field(asset_id):
     if field not in EDITABLE_DETAIL_FIELDS:
         return jsonify({"success": False, "message": "수정할 수 없는 상세 필드입니다."}), 400
     value = _clean_text(data.get("value")) or ""
+    if field in {"ip_address", "mac_address"}:
+        network_values = {field: value}
+        invalid_field, invalid_message = _validate_network_fields(network_values)
+        if invalid_field:
+            return jsonify({"success": False, "message": invalid_message, "field": invalid_field}), 400
+        value = network_values[field]
 
     _ensure_itma_table()
     conn = get_db_connection()
@@ -4499,6 +4584,9 @@ def upsert_asset_details(asset_id):
     if detail_scope not in {"", "pc", "software", "license", "other"}:
         detail_scope = ""
     payload = _normalize_asset_details_payload(raw_payload)
+    invalid_field, invalid_message = _validate_network_fields(payload)
+    if invalid_field:
+        return jsonify({"success": False, "message": invalid_message, "field": invalid_field}), 400
     _ensure_itma_table()
     conn = get_db_connection()
     cur = conn.cursor()
@@ -5175,7 +5263,7 @@ def delete_spec_form(form_id):
 
 @itma_bp.route("/assets/template-download", methods=["GET"])
 def download_template():
-    """일괄등록 양식: 기본 형식 26개 고정 (기본 정보 17 / 장비 정보 6 / 장비 상세 3) — 상세 스펙·사용자 정의 컬럼 없음"""
+    """일괄등록 양식: 기본 형식 24개 고정 (기본 정보 15 / 장비 정보 6 / 장비 상세 3) — 상세 스펙·사용자 정의 컬럼 없음"""
     permissions = _require_itma_role()
     if not isinstance(permissions, dict):
         return permissions
@@ -5192,7 +5280,7 @@ def download_template():
         "row_no": ("자동 입력 (비워두세요)", ""),
         "category": ("카테고리 이름", "PC"),
         "site": ("예: 대전, 연구소, 구미", "대전"),
-        "asset_id": ("중복 불가, 빈칸 허용", "PC-2026-001"),
+        "asset_id": ("자동 부여 (ITMA-0000), 입력값은 반영되지 않음", ""),
         "manufacturer": ("", "DELL"),
         "item_name": ("", "OptiPlex 7010"),
         "received_date": ("날짜 (YYYY-MM-DD)", "2026-01-01"),
@@ -5302,13 +5390,13 @@ def create_new_row():
         asset_code = _next_asset_code(cur, "ITMA")
         cur.execute(
             """
-            INSERT INTO itma_assets (asset_code, usage_status, input_at, updated_at, uploaded_by, updated_by)
-            VALUES (%s, %s, %s, %s, %s, %s)
+            INSERT INTO itma_assets (asset_code, asset_id, usage_status, input_at, updated_at, uploaded_by, updated_by)
+            VALUES (%s, %s, %s, %s, %s, %s, %s)
             RETURNING id, category, manufacturer, item_name, serial_number, received_date,
                    inbound_note, released_date, outbound_note, storage_location,
                    detail_note, sales_rep, usage_status, manufacture_month, input_at, updated_at, updated_by, asset_id, asset_code
             """,
-            (asset_code, "", now_ts, now_ts, actor_name, actor_name),
+            (asset_code, asset_code, "", now_ts, now_ts, actor_name, actor_name),
         )
         row = cur.fetchone()
         conn.commit()
@@ -5391,7 +5479,6 @@ def batch_update_assets():
         "sales_rep",
         "usage_status",
         "manufacture_month",
-        "asset_id",
         "site",
     }
 
@@ -5790,7 +5877,7 @@ def restore_history(history_id):
                 now_ts,
                 actor_name,
                 actor_name,
-                _clean_text(snapshot.get("asset_id")),
+                restore_asset_code,
                 restore_asset_code,
                 _clean_text(snapshot.get("site")),
             )
@@ -5831,6 +5918,10 @@ def restore_history(history_id):
             if not changed_column:
                 conn.rollback()
                 return jsonify({"success": False, "message": "삭제 대상 이력이 없습니다."}), 400
+            if changed_column == "asset_id":
+                # 자산번호는 내부 자산 코드로 자동 부여되는 값이라 이전 값으로 되돌리지 않음
+                conn.rollback()
+                return jsonify({"success": False, "message": "자산번호는 자동 부여 값이라 복원할 수 없습니다."}), 400
 
             cur.execute(
                 """

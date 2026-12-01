@@ -231,6 +231,7 @@ class ItmaHandler {
         document.getElementById("itmaDetailMaintenanceMonths")?.addEventListener("input", () => this.refreshMaintenanceEndDate());
         document.getElementById("itmaDetailMaintenanceMonths")?.addEventListener("click", () => this.refreshMaintenanceEndDate());
         document.getElementById("itmaAssetDetailModal")?.addEventListener("click", (e) => this.handleAssetDetailModalClick(e));
+        document.getElementById("itmaAssetDetailModal")?.addEventListener("input", (e) => this.handleDetailNetworkInput(e));
         document.querySelectorAll("#itmaAssetDetailTabs [data-bs-toggle=\"pill\"]").forEach((tab) => {
             tab.addEventListener("shown.bs.tab", (e) => {
                 e.target?.scrollIntoView({ behavior: "smooth", block: "nearest", inline: "nearest" });
@@ -1978,10 +1979,10 @@ renderDashboard() {
             const ok = window.confirm("자산 목록 그대로 엑셀에 반영됩니다. 계속하시겠습니까?");
             return Promise.resolve(ok ? (isUpload ? "upload" : "custom") : null);
         }
-        // 기본 형식 26개 (서버 ITMA_UPLOAD_TEMPLATE_COLUMNS와 같은 이름·순서)
+        // 기본 형식 24개 (서버 ITMA_UPLOAD_TEMPLATE_COLUMNS와 같은 이름·순서)
         const basicLabels = [
             "번호", "카테고리", "사업장", "자산번호", "제조사", "품명", "입고일", "입고 메모", "출고일", "출고 메모",
-            "보관 위치", "상세 메모", "담당자", "운영상태", "제조년월", "수정 일시", "수정자",
+            "보관 위치", "상세 메모", "담당자", "운영상태", "제조년월",
             "그룹", "사용자", "직급", "네트워크 구분", "IP/Subnet", "Mac address",
             "장비명", "OS/Version", "Serial Number",
         ];
@@ -1998,7 +1999,7 @@ renderDashboard() {
         el("itmaExcelNoticeScope").classList.toggle("d-none", !scopeText);
         el("itmaExcelNoticePresetGroup").classList.toggle("d-none", isUpload);
         el("itmaExcelNoticeFoot").textContent = isUpload
-            ? "기본 형식 항목과 현재 서버에 있는 상세 스펙·사용자 정의 컬럼만 반영되고, 삭제되었거나 알 수 없는 컬럼은 무시됩니다. 기존 자산은 수정되지 않고 새 자산으로 등록됩니다."
+            ? "기본 형식 항목과 현재 서버에 있는 상세 스펙·사용자 정의 컬럼만 반영되고, 삭제되었거나 알 수 없는 컬럼은 무시됩니다. 기존 자산은 수정되지 않고 새 자산으로 등록되며, 자산번호(ITMA-0000)는 자동으로 부여됩니다."
             : "번호는 엑셀 안에서 1부터 다시 매겨집니다. 사용자 지정 항목은 자산 목록의 '컬럼 표시 설정'에서 바꿀 수 있습니다.";
         confirmBtn.textContent = isUpload ? "계속" : "다운로드";
         radios.forEach((radio) => { radio.checked = radio.value === "custom"; });
@@ -3359,6 +3360,34 @@ renderDashboard() {
     }
 
 
+    handleDetailNetworkInput(e) {
+        // 상세정보 모달 IP·MAC 입력 중 형식 정리 (추가/수정 화면과 같은 규칙)
+        const el = e.target;
+        if (!el?.classList?.contains("itma-detail-field")) return;
+        if (el.dataset.field === "ip_address") {
+            const cleaned = el.value.replace(/[^0-9./]/g, "");
+            if (cleaned !== el.value) el.value = cleaned;
+        } else if (el.dataset.field === "mac_address") {
+            const hex = el.value.replace(/[^0-9a-fA-F]/g, "").toUpperCase().slice(0, 12);
+            const formatted = (hex.match(/.{1,2}/g) || []).join("-");
+            if (formatted !== el.value) el.value = formatted;
+        }
+    }
+
+    getDetailNetworkErrors(payload) {
+        const errors = [];
+        const ipText = String(payload?.ip_address || "").trim();
+        const ipMatched = ipText.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})\/(\d{1,2})$/);
+        if (ipText && !(ipMatched && ipMatched.slice(1, 5).every((part) => Number(part) <= 255) && Number(ipMatched[5]) <= 32)) {
+            errors.push(["ip_address", "IP/Subnet은 X.X.X.X/X 형식으로 입력해주세요. (예: 192.168.0.10/24)"]);
+        }
+        const macText = String(payload?.mac_address || "").trim();
+        if (macText && !/^([0-9A-F]{2}-){5}[0-9A-F]{2}$/.test(macText)) {
+            errors.push(["mac_address", "Mac address는 16진수 12자리로 입력해주세요. (예: 00-11-22-AA-BB-CC)"]);
+        }
+        return errors;
+    }
+
     handleAssetDetailModalClick(e) {
         const specDelBtn = e.target.closest(".itma-spec-del");
         if (specDelBtn) {
@@ -4002,6 +4031,17 @@ renderDashboard() {
                 firstInvalid?.focus();
                 return;
             }
+        }
+        const networkErrors = this.getDetailNetworkErrors(payload);
+        if (networkErrors.length) {
+            let firstInvalid = null;
+            networkErrors.forEach(([field, message]) => {
+                const target = this.markAssetDetailFieldInvalid(field, message);
+                if (!firstInvalid && target) firstInvalid = target;
+            });
+            this.showAssetDetailFeedback(networkErrors[0][1], "danger");
+            firstInvalid?.focus();
+            return;
         }
         payload.detail_scope = effectiveScope;
         this.setAssetDetailSaveBusy(true);

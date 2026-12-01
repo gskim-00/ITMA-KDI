@@ -1,6 +1,6 @@
 # AGENTS.md
 
-> 문서 버전: v1.0.3 · 최종 갱신: 2026-11-25
+> 문서 버전: v1.0.4 · 최종 갱신: 2026-12-01
 > 현재 프로그램 버전은 `VERSION` 파일, 변경 이력은 `CHANGELOG.md`, 작업 계획·로그는 `DOCS/`를 기준으로 합니다.
 
 ## 목적
@@ -45,7 +45,9 @@
 
 ### ITMA (`itma_bp`, `/itma`)
 - 화면: `/itma/` (자산 현황 대시보드, 데이터 `/dashboard/summary`), `/itma/assets/page` (자산 목록, 읽기 전용), `/itma/assets/new`·`/itma/assets/<id>/edit` (추가/수정 화면 — `itma-asset-form.js`)
-- 추가/수정 화면 API: `/assets/form-options`, `/assets/<id>/form-data`, `/assets/save` (기본·장비 정보 + 사용자 정의 컬럼 + 상세 스펙 `spec`·`spec_form_id`)
+- 추가/수정 화면 API: `/assets/form-options`(다음 자산번호 `next_asset_code` 포함), `/assets/<id>/form-data`, `/assets/save` (기본·장비 정보 + 사용자 정의 컬럼 + 상세 스펙 `spec`·`spec_form_id`)
+- 자산번호: `asset_id` = 내부 자산 코드 `asset_code`(ITMA-0000), 등록·업로드 시 자동 부여, 수정·이력 복원으로 변경 불가
+- IP/Subnet `X.X.X.X/X`, Mac address `AA-BB-CC-DD-EE-FF` 형식 검사(`_validate_network_fields`)
 - 상단 메뉴: '자산 관리'(대시보드/자산 목록/자산 추가)·'관리화면'(관리자 섹션) 드롭다운 — `templates/base.html`
 - 카테고리: `/categories` (조회/추가/정렬 `reorder`/삭제)
 - 자산: `/assets` 조회, `/assets/new-row`, `/assets/<id>` PATCH, `/assets/batch-update`, `/assets/delete`
@@ -53,7 +55,7 @@
 - 사용자 정의 컬럼: `/custom-columns` (조회/추가/삭제/정렬/값 수정)
 - 스펙 양식: `/spec-forms` (카테고리별 동적 스펙 폼 — `ITMA_DYNAMIC_SPEC_FORM_CATEGORIES`)
 - 엑셀: `/assets/upload`, `/assets/template-download`, `/assets/download`, `/assets/download-selected`
-  - 기본 형식 26개 고정(`ITMA_UPLOAD_TEMPLATE_COLUMNS`, 기본 정보 17 / 장비 정보 6 / 장비 상세 3) = 템플릿·'기본 항목' 다운로드
+  - 기본 형식 24개 고정(`ITMA_UPLOAD_TEMPLATE_COLUMNS`, 기본 정보 15 / 장비 정보 6 / 장비 상세 3, 수정 일시·수정자 제외) = 템플릿·'기본 항목' 다운로드
   - 다운로드는 `columns=키,...`(목록 표시 항목 = '사용자 지정 항목') 또는 `preset=basic`, 번호는 엑셀 순번, 숨김 시트 `_columns`에 열→컬럼 키
   - 상세 스펙·사용자 정의 컬럼은 현재 서버에 있는 것만, 스펙 값은 폼 항목 연결 값만. 스펙 폼(항목) 삭제 시 연결된 자산 값도 DB에서 삭제
 - 이력: `/history`, `/history/<id>/restore`
@@ -62,7 +64,8 @@
 - 변경 요청(POST/PATCH/DELETE)은 `_enforce_csrf_for_mutating_itma_requests()`로 CSRF 검증
 
 ### 관리자 (`admin_bp`, `/admin`)
-- 사용자: 추가/일괄등록(엑셀 템플릿)/수정/삭제/일괄삭제/비밀번호 초기화/목록
+- 사용자: 추가/일괄등록(엑셀 템플릿)/수정(권한 변경 포함 — 본인 강등·마지막 관리자 변경 차단)/삭제/일괄삭제/비밀번호 초기화/목록
+- 비밀번호 입력란 안내: `describe_password_policy`(utils) → 템플릿 변수 `password_policy_hint`, 클래스 `password-policy-hint`
 - 권한 그룹(RBAC): `/permission-groups` (그룹 ↔ 카테고리 조회·편집 권한 ↔ 사용자)
 - 보안: `/update_security_settings`, `/get_security_settings`, 세션 관리(`/sessions/*`)
 - 로그: 접속 로그(`/access_logs`), 감사 로그(`/audit/logs|statistics|export`)

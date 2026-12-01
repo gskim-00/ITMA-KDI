@@ -18,11 +18,17 @@ document.addEventListener('DOMContentLoaded', function() {
     initializeUserListSort();
 });
 
-window.loadUserData = function(username, realName, email, allowedIpList) {
+window.loadUserData = function(username, realName, email, allowedIpList, role) {
     document.getElementById('editUsername').value = username;
     document.getElementById('editRealName').value = realName;
     document.getElementById('editEmail').value = email || '';
     document.getElementById('editAllowedIpList').value = allowedIpList || '';
+    const roleSelect = document.getElementById('editRole');
+    if (roleSelect) {
+        roleSelect.value = role || 'user';
+        // 수정 전 권한을 기억해 변경 여부를 판단
+        roleSelect.dataset.originalRole = role || '';
+    }
     document.getElementById('editPassword').value = '';
 
     const confirmInput = document.getElementById('editPasswordConfirm');
@@ -47,7 +53,8 @@ function initializeEditUserButtons() {
                 button.dataset.username || '',
                 button.dataset.realName || '',
                 button.dataset.email || '',
-                button.dataset.allowedIpList || ''
+                button.dataset.allowedIpList || '',
+                button.dataset.role || ''
             );
         });
     });
@@ -177,6 +184,10 @@ async function handleEditUserFormSubmit(e) {
         formData.append('real_name', realName);
         formData.append('email', email);
         formData.append('allowed_ip_list', allowedIpList);
+        const roleSelect = document.getElementById('editRole');
+        if (roleSelect && roleSelect.value && roleSelect.value !== roleSelect.dataset.originalRole) {
+            formData.append('role', roleSelect.value);
+        }
         if (newPassword) {
             formData.append('new_password', newPassword);
         }

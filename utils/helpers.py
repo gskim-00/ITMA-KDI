@@ -219,3 +219,31 @@ def sanitize_filename(filename):
     if not filename:
         filename = 'unnamed'
     return filename
+
+
+def describe_password_policy(settings):
+    """보안 설정의 비밀번호 정책을 화면 안내 문구로 변환 (검사 규칙은 auth.py·admin.py `_validate_password_by_policy`와 같음)"""
+    settings = settings or {}
+
+    def _flag(key):
+        value = settings.get(key, True)
+        if isinstance(value, bool):
+            return value
+        return str(value).strip().lower() in ('1', 'true', 'yes', 'on')
+
+    try:
+        min_length = int(settings.get('password_min_length', 8))
+    except (TypeError, ValueError):
+        min_length = 8
+    required = [
+        label for key, label in (
+            ('password_require_uppercase', '영문 대문자'),
+            ('password_require_lowercase', '영문 소문자'),
+            ('password_require_number', '숫자'),
+            ('password_require_special', '특수문자'),
+        )
+        if _flag(key)
+    ]
+    if required:
+        return f"비밀번호는 {min_length}자 이상, {'·'.join(required)}를 각각 1자 이상 포함해야 합니다."
+    return f"비밀번호는 {min_length}자 이상이어야 합니다."

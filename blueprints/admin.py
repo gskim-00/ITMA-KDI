@@ -19,7 +19,7 @@ from models import get_db_connection
 from services import send_email
 from services.email_service import test_email_connection
 from config import email_config
-from utils import log_audit, parse_ip_entries, validate_ip_entries
+from utils import describe_password_policy, log_audit, parse_ip_entries, validate_ip_entries
 
 admin_bp = Blueprint('admin', __name__, url_prefix='/admin')
 DEFAULT_RESET_PASSWORD = '123456'
@@ -1656,7 +1656,7 @@ def bulk_delete_users():
 
 @admin_bp.route('/user/update', methods=['POST'])
 def update_user():
-    """사용자 정보 업데이트 (이름, 이메일, 비밀번호)"""
+    """사용자 정보 업데이트 (이름, 이메일, 비밀번호, 허용 IP, 권한)"""
     if session.get('role') != 'admin':
         return jsonify({'success': False, 'message': '권한이 없습니다.'}), 403
     
@@ -1666,6 +1666,7 @@ def update_user():
         email = request.form.get('email', '').strip()
         new_password = request.form.get('new_password', '').strip()
         allowed_ip_list = _normalize_allowed_ip_text(request.form.get('allowed_ip_list', ''))
+        new_role = (request.form.get('role') or '').strip()
         
         if not username:
             return jsonify({'success': False, 'message': '사용자 ID가 필요합니다.'}), 400
@@ -1689,6 +1690,29 @@ def update_user():
             return jsonify({'success': False, 'message': f'허용 IP 형식이 올바르지 않습니다: {invalid_text}'}), 400
         
         settings = _load_security_settings(cur)
+
+        # 권한 변경 검사: 본인 권한 낮추기·마지막 관리자 변경 차단
+        old_role = None
+        if new_role:
+            if new_role not in ('user', 'manager', 'admin'):
+                cur.close()
+                conn.close()
+                return jsonify({'success': False, 'message': '권한은 사용자/매니저/관리자 중에서 선택해주세요.'}), 400
+            cur.execute("SELECT role FROM users WHERE username = %s", (username,))
+            role_row = cur.fetchone()
+            old_role = role_row[0] if role_row else None
+            if old_role == new_role:
+                new_role = ''
+            elif old_role == 'admin':
+                if username == session.get('username'):
+                    cur.close()
+                    conn.close()
+                    return jsonify({'success': False, 'message': '본인의 관리자 권한은 낮출 수 없습니다.'}), 400
+                cur.execute("SELECT COUNT(*) FROM users WHERE role = 'admin'")
+                if (cur.fetchone()[0] or 0) <= 1:
+                    cur.close()
+                    conn.close()
+                    return jsonify({'success': False, 'message': '마지막 관리자의 권한은 바꿀 수 없습니다.'}), 400
 
         # 사용자 정보 업데이트
         if new_password:
@@ -1717,6 +1741,10 @@ def update_user():
             cur.close()
             conn.close()
             return jsonify({'success': False, 'message': '사용자를 찾을 수 없습니다.'}), 404
+
+        # 권한 변경 (변경된 사용자는 다음 로그인부터 적용)
+        if new_role:
+            cur.execute("UPDATE users SET role = %s WHERE username = %s", (new_role, username))
         
         conn.commit()
         cur.close()
@@ -1728,6 +1756,7 @@ def update_user():
                      f'정보 수정 - 이름: {real_name}, 이메일: {email}'
                      + (f', 허용 IP: {allowed_ip_list}' if allowed_ip_list else ', 허용 IP: 전체 허용')
                      + (' [비밀번호 변경]' if new_password else '')
+                     + (f' [권한 변경: {old_role} → {new_role}]' if new_role else '')
                  ))
         
         return jsonify({'success': True, 'message': '사용자 정보가 업데이트되었습니다.'})
@@ -2460,10 +2489,12 @@ def update_security_settings():
             """, (key, str(value)))
         
         conn.commit()
+        # 화면의 비밀번호 안내 문구를 새로고침 없이 갱신하도록 현재 정책 문구 반환
+        policy_hint = describe_password_policy(_load_security_settings(cur))
         cur.close()
         conn.close()
         
-        return jsonify({'success': True, 'message': f'{setting_type} 설정이 저장되었습니다.'})
+        return jsonify({'success': True, 'message': f'{setting_type} 설정이 저장되었습니다.', 'password_policy_hint': policy_hint})
     
     except Exception as e:
         print(f"Security settings error: {str(e)}")

@@ -18,13 +18,11 @@
         <div class="section-title mb-0 mt-1">
             <i class="bi {{ 'bi-pencil-square' if asset_pk else 'bi-plus-square' }}"></i>
             <span id="itmaFormTitle">{{ '자산 수정' if asset_pk else '자산 추가' }}</span>
-            <span id="itmaFormAssetCode" class="badge text-bg-light border ms-1 d-none"></span>
         </div>
     </div>
     <div class="d-flex gap-2 itma-form-actions">
-        <button type="button" class="btn btn-outline-secondary btn-sm" id="btnItmaFormCancel">취소</button>
         <button type="button" class="btn btn-primary btn-sm" id="btnItmaFormSave"><i class="bi bi-check2-circle"></i> 저장</button>
-        <button type="button" class="btn btn-outline-primary btn-sm" id="btnItmaFormSaveList"><i class="bi bi-list-check"></i> 저장 후 목록</button>
+        <button type="button" class="btn btn-outline-secondary btn-sm" id="btnItmaFormList"><i class="bi bi-list-ul"></i> 목록</button>
     </div>
 </div>
 {% endblock %}
@@ -54,8 +52,8 @@
                 </div>
                 <div class="col-md-4 col-lg-3">
                     <label class="form-label" for="f_asset_id">자산번호</label>
-                    <input class="form-control" id="f_asset_id" data-group="base" data-field="asset_id" maxlength="100" placeholder="중복 불가">
-                    <div class="invalid-feedback"></div>
+                    <input class="form-control" id="f_asset_id" data-group="base" data-field="asset_id" maxlength="100" readonly tabindex="-1" placeholder="저장 시 자동 부여">
+                    <small class="text-muted" id="itmaFormAssetIdHint">자동 부여 (ITMA-0000)</small>
                 </div>
                 <div class="col-md-4 col-lg-3">
                     <label class="form-label" for="f_usage_status">운영상태</label>
@@ -114,8 +112,8 @@
                 <div class="col-md-4"><label class="form-label" for="d_used_user">사용자</label><input class="form-control" id="d_used_user" data-group="details" data-field="used_user"></div>
                 <div class="col-md-4"><label class="form-label" for="d_user_position">직급</label><input class="form-control" id="d_user_position" data-group="details" data-field="user_position"></div>
                 <div class="col-md-4"><label class="form-label" for="d_network_type">네트워크 구분</label><input class="form-control" id="d_network_type" data-group="details" data-field="network_type" placeholder="예: 업무망"></div>
-                <div class="col-md-4"><label class="form-label" for="d_ip_address">IP/Subnet</label><input class="form-control" id="d_ip_address" data-group="details" data-field="ip_address" placeholder="예: 10.0.0.10/24"></div>
-                <div class="col-md-4"><label class="form-label" for="d_mac_address">Mac address</label><input class="form-control" id="d_mac_address" data-group="details" data-field="mac_address" placeholder="예: 00-11-22-33-44-55"></div>
+                <div class="col-md-4"><label class="form-label" for="d_ip_address">IP/Subnet</label><input class="form-control" id="d_ip_address" data-group="details" data-field="ip_address" maxlength="18" inputmode="decimal" placeholder="예: 10.0.0.10/24"><div class="invalid-feedback"></div><small class="text-muted">X.X.X.X/X 형식</small></div>
+                <div class="col-md-4"><label class="form-label" for="d_mac_address">Mac address</label><input class="form-control" id="d_mac_address" data-group="details" data-field="mac_address" maxlength="17" placeholder="예: 00-11-22-33-44-55"><div class="invalid-feedback"></div><small class="text-muted">16진수 12자리, 하이픈(-) 자동 입력</small></div>
             </div>
         </section>
 
@@ -159,5 +157,5 @@
 <script>
 window.itmaInitialPermissions = {{ itma_permissions|tojson|safe if itma_permissions else '{}' }};
 </script>
-<script src="{{ url_for('static', filename='js/itma-asset-form.js') }}?v=20261124b"></script>
+<script src="{{ url_for('static', filename='js/itma-asset-form.js') }}?v=20261201a"></script>
 {% endblock %}

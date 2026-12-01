@@ -340,14 +340,14 @@
                                             <div class="col-md-4">
                                                 <label class="form-label mb-1">IP/Subnet</label>
                                                 <input class="form-control form-control-sm itma-detail-field"
-                                                    data-field="ip_address"
-                                                    placeholder="192.168.x.x/24">
+                                                    data-field="ip_address" maxlength="18"
+                                                    placeholder="192.168.0.10/24">
                                             </div>
                                             <div class="col-md-4">
                                                 <label class="form-label mb-1">Mac address</label>
                                                 <input class="form-control form-control-sm itma-detail-field"
-                                                    data-field="mac_address"
-                                                    placeholder="00:11:22:33:44:55">
+                                                    data-field="mac_address" maxlength="17"
+                                                    placeholder="00-11-22-33-44-55">
                                             </div>
                                         </div>
                                     </div>
@@ -709,5 +709,5 @@
 <script>
 window.itmaInitialPermissions = {{ itma_permissions|tojson|safe if itma_permissions else '{}' }};
 </script>
-<script src="{{ url_for('static', filename='js/itma-handler.js') }}?v=20261125b"></script>
+<script src="{{ url_for('static', filename='js/itma-handler.js') }}?v=20261201a"></script>
 {% endblock %}

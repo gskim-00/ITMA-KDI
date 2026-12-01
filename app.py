@@ -11,6 +11,7 @@ from werkzeug.exceptions import RequestEntityTooLarge
 from config import Config, email_config
 from models import get_db_connection, init_db
 from blueprints import auth_bp, admin_bp, itma_bp
+from utils import describe_password_policy
 
 # Flask 앱 초기화
 
@@ -114,8 +115,26 @@ def inject_csrf_token():
     max_file_size_mb = max(1, int(max_content_length / (1024 * 1024)))
     return {
         'csrf_token': token,
-        'app_max_file_size_mb': max_file_size_mb
+        'app_max_file_size_mb': max_file_size_mb,
+        # 비밀번호 입력란 안내: 보안 설정의 비밀번호 정책을 그대로 표시
+        'password_policy_hint': _load_password_policy_hint(),
     }
+
+
+def _load_password_policy_hint():
+    settings = {}
+    try:
+        conn = get_db_connection()
+        cur = conn.cursor()
+        try:
+            cur.execute("SELECT setting_key, setting_value FROM security_settings WHERE setting_key LIKE %s", ('password%',))
+            settings = {key: value for key, value in cur.fetchall()}
+        finally:
+            cur.close()
+            conn.close()
+    except Exception:
+        pass
+    return describe_password_policy(settings)
 
 
 @app.errorhandler(RequestEntityTooLarge)

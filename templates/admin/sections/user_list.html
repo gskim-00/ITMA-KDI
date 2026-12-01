@@ -146,7 +146,8 @@
                                     data-username="{{ user[0] }}"
                                     data-real-name="{{ user[1]|default('', true)|e }}"
                                     data-email="{{ user[4]|default('', true)|e }}"
-                                    data-allowed-ip-list="{{ user[6]|default('', true)|e }}">수정</button>
+                                    data-allowed-ip-list="{{ user[6]|default('', true)|e }}"
+                                    data-role="{{ user[2]|default('', true)|e }}">수정</button>
                             <button type="button" class="btn btn-sm btn-outline-danger"
                                     onclick="deleteUser('{{ user[0] }}')">삭제</button>
                         </td>

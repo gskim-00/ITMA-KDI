@@ -21,10 +21,13 @@ document.addEventListener('DOMContentLoaded', function() {
     // 6. 관리자 프로필 비밀번호 강도/일치 피드백 (관리자 전용)
     initializeAdminProfilePasswordFeedback();
 
-    // 7. URL 해시 기준 탭 복원
+    // 7. 사이드바 그룹 접기/펼치기 (해시 복원 전에 준비해야 해당 그룹이 펼쳐짐)
+    initializeSidebarGroups();
+
+    // 8. URL 해시 기준 탭 복원
     activateSectionFromHash();
 
-    // 8. 상단 '관리화면' 드롭다운 등으로 해시만 바뀐 경우에도 섹션 전환
+    // 9. 상단 '관리화면' 드롭다운 등으로 해시만 바뀐 경우에도 섹션 전환
     window.addEventListener('hashchange', () => {
         const hash = (window.location.hash || '').replace('#', '').trim();
         const targetPane = hash ? document.getElementById(hash) : null;
@@ -67,6 +70,7 @@ function activateSection(section, options = {}) {
     const targetPane = document.getElementById(section);
     if (!targetPane) return;
     targetPane.classList.add('active');
+    expandSidebarGroupFor(section);
 
     // 카테고리 관리 진입 시 하위 탭을 즉시 초기화합니다.
     if (section === 'spec-forms') {
@@ -428,3 +432,72 @@ window.passwordFeedbackUtils = {
     evaluatePasswordStrength,
     attachPasswordFeedback
 };
+
+/**
+ * 사이드바 그룹 접기/펼치기
+ * - 그룹 제목을 누르면(Enter·Space 포함) 하위 메뉴를 접고 펼침
+ * - 처음에는 현재 메뉴가 속한 그룹만 펼치고, 이후 상태는 브라우저에 기억
+ */
+const ADMIN_SIDEBAR_GROUP_STATE_KEY = 'itma_admin_sidebar_groups_v1';
+
+function loadSidebarGroupState() {
+    try {
+        const parsed = JSON.parse(window.localStorage.getItem(ADMIN_SIDEBAR_GROUP_STATE_KEY) || '{}');
+        return parsed && typeof parsed === 'object' ? parsed : {};
+    } catch (_) {
+        return {};
+    }
+}
+
+function setSidebarGroupCollapsed(sectionEl, collapsed, persist) {
+    sectionEl.classList.toggle('is-collapsed', collapsed);
+    const title = sectionEl.querySelector('.sidebar-section-title');
+    if (title) title.setAttribute('aria-expanded', String(!collapsed));
+    if (!persist || !sectionEl.dataset.groupKey) return;
+    try {
+        const state = loadSidebarGroupState();
+        state[sectionEl.dataset.groupKey] = collapsed;
+        window.localStorage.setItem(ADMIN_SIDEBAR_GROUP_STATE_KEY, JSON.stringify(state));
+    } catch (_) {
+        // 저장소를 사용할 수 없는 환경은 무시
+    }
+}
+
+function initializeSidebarGroups() {
+    const savedState = loadSidebarGroupState();
+    document.querySelectorAll('.sidebar .sidebar-section').forEach((sectionEl, index) => {
+        const title = sectionEl.querySelector('.sidebar-section-title');
+        const menu = sectionEl.querySelector('.sidebar-menu');
+        if (!title || !menu) return;
+        const groupKey = (title.textContent || '').trim() || String(index);
+        sectionEl.dataset.groupKey = groupKey;
+        if (!menu.id) menu.id = `adminSidebarGroup${index}`;
+        title.setAttribute('role', 'button');
+        title.setAttribute('tabindex', '0');
+        title.setAttribute('aria-controls', menu.id);
+        if (!title.querySelector('.sidebar-section-toggle')) {
+            title.insertAdjacentHTML('beforeend', '<i class="bi bi-chevron-down sidebar-section-toggle" aria-hidden="true"></i>');
+        }
+        const hasActiveLink = !!menu.querySelector('.sidebar-menu-link.active');
+        const collapsed = Object.prototype.hasOwnProperty.call(savedState, groupKey) ? savedState[groupKey] === true : !hasActiveLink;
+        setSidebarGroupCollapsed(sectionEl, collapsed, false);
+
+        const toggle = () => setSidebarGroupCollapsed(sectionEl, !sectionEl.classList.contains('is-collapsed'), true);
+        title.addEventListener('click', toggle);
+        title.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                toggle();
+            }
+        });
+    });
+}
+
+function expandSidebarGroupFor(section) {
+    // 상단 드롭다운·주소(#섹션)로 이동하면 해당 그룹을 펼침
+    const link = document.querySelector(`.sidebar .sidebar-menu-link[data-section="${section}"]`);
+    const sectionEl = link ? link.closest('.sidebar-section') : null;
+    if (sectionEl && sectionEl.dataset.groupKey && sectionEl.classList.contains('is-collapsed')) {
+        setSidebarGroupCollapsed(sectionEl, false, true);
+    }
+}
