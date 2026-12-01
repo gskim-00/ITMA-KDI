@@ -8,6 +8,7 @@ from .helpers import (
     is_ip_in_entries,
     log_audit,
     normalize_ip_value,
+    normalize_password_policy,
     parse_ip_entries,
     validate_ip_entries,
 )
@@ -18,6 +19,7 @@ __all__ = [
     'is_ip_in_entries',
     'log_audit',
     'normalize_ip_value',
+    'normalize_password_policy',
     'parse_ip_entries',
     'validate_ip_entries',
 ]

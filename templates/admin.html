@@ -346,7 +346,7 @@ ONE ITMA - 관리자 페이지
                 <h5 class="modal-title">사용자 정보 수정</h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
             </div>
-            <form id="editUserForm">
+            <form id="editUserForm" data-password-policy="manual">
                 <div class="modal-body">
                     <div class="mb-3">
                         <label class="form-label">사용자 ID</label>
@@ -429,9 +429,9 @@ window.adminCsrfToken = "{{ csrf_token|default('', true) }}";
 <script src="{{ url_for('static', filename='js/admin.js') }}?v=20261201a"></script>
 <script src="{{ url_for('static', filename='js/email-handler.js') }}"></script>
 <script src="{{ url_for('static', filename='js/template-handler.js') }}"></script>
-<script src="{{ url_for('static', filename='js/security-settings.js') }}?v=20261201a"></script>
+<script src="{{ url_for('static', filename='js/security-settings.js') }}?v=20261201b"></script>
 <script src="{{ url_for('static', filename='js/login-page-settings.js') }}?v=20260914a"></script>
-<script src="{{ url_for('static', filename='js/user-manager.js') }}?v=20261201a"></script>
+<script src="{{ url_for('static', filename='js/user-manager.js') }}?v=20261201b"></script>
 <script src="{{ url_for('static', filename='js/group-permissions.js') }}"></script>
 <script src="{{ url_for('static', filename='js/spec-forms-admin.js') }}?v=20261125b"></script>
 <script src="{{ url_for('static', filename='js/db_backup.js') }}"></script>

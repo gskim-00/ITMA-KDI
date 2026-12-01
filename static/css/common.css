@@ -1083,3 +1083,20 @@ small, .small {
     padding: 1em 1em;
 }
 }
+
+/* 스크롤 창(modal-dialog-scrollable) 안에서 <form>이 본문·하단 버튼을 감싸는 경우:
+   본문만 스크롤하고 하단 버튼([취소]·[저장])은 항상 보이도록 (예: 사용자 정보 수정 창) */
+.modal-dialog-scrollable .modal-content > form {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    overflow: hidden;
+}
+
+.modal-dialog-scrollable .modal-content > form > .modal-body {
+    overflow-y: auto;
+}
+
+.modal-dialog-scrollable .modal-content > form > .modal-footer {
+    flex-shrink: 0;
+}

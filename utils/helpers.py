@@ -221,8 +221,8 @@ def sanitize_filename(filename):
     return filename
 
 
-def describe_password_policy(settings):
-    """보안 설정의 비밀번호 정책을 화면 안내 문구로 변환 (검사 규칙은 auth.py·admin.py `_validate_password_by_policy`와 같음)"""
+def normalize_password_policy(settings):
+    """보안 설정 값을 비밀번호 정책 규칙으로 정리 (auth.py·admin.py `_validate_password_by_policy`와 같은 기본값)"""
     settings = settings or {}
 
     def _flag(key):
@@ -235,14 +235,27 @@ def describe_password_policy(settings):
         min_length = int(settings.get('password_min_length', 8))
     except (TypeError, ValueError):
         min_length = 8
+    return {
+        'min_length': min_length,
+        'require_uppercase': _flag('password_require_uppercase'),
+        'require_lowercase': _flag('password_require_lowercase'),
+        'require_number': _flag('password_require_number'),
+        'require_special': _flag('password_require_special'),
+    }
+
+
+def describe_password_policy(settings):
+    """보안 설정의 비밀번호 정책을 화면 안내 문구로 변환"""
+    policy = normalize_password_policy(settings)
+    min_length = policy['min_length']
     required = [
         label for key, label in (
-            ('password_require_uppercase', '영문 대문자'),
-            ('password_require_lowercase', '영문 소문자'),
-            ('password_require_number', '숫자'),
-            ('password_require_special', '특수문자'),
+            ('require_uppercase', '영문 대문자'),
+            ('require_lowercase', '영문 소문자'),
+            ('require_number', '숫자'),
+            ('require_special', '특수문자'),
         )
-        if _flag(key)
+        if policy[key]
     ]
     if required:
         return f"비밀번호는 {min_length}자 이상, {'·'.join(required)}를 각각 1자 이상 포함해야 합니다."

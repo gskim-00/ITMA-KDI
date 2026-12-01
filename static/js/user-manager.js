@@ -30,6 +30,9 @@ window.loadUserData = function(username, realName, email, allowedIpList, role) {
         roleSelect.dataset.originalRole = role || '';
     }
     document.getElementById('editPassword').value = '';
+    if (window.itmaPasswordPolicyCheck) {
+        window.itmaPasswordPolicyCheck.clearError(document.getElementById('editPassword'));
+    }
 
     const confirmInput = document.getElementById('editPasswordConfirm');
     if (confirmInput) {
@@ -169,12 +172,10 @@ async function handleEditUserFormSubmit(e) {
             return;
         }
 
-        if (window.passwordFeedbackUtils && window.passwordFeedbackUtils.evaluatePasswordStrength) {
-            const strength = window.passwordFeedbackUtils.evaluatePasswordStrength(newPassword);
-            if (strength.level === 1) {
-                window.showToast('비밀번호 강도가 약합니다. 대문자/소문자/숫자/특수문자를 포함해 주세요.');
-                return;
-            }
+        // 보안 정책 검사: 위반 시 창을 유지하고 새 비밀번호 칸에 사유 표시
+        const passwordInput = document.getElementById('editPassword');
+        if (window.itmaPasswordPolicyCheck && !window.itmaPasswordPolicyCheck.validateInput(passwordInput, { optional: true })) {
+            return;
         }
     }
 

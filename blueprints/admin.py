@@ -19,7 +19,7 @@ from models import get_db_connection
 from services import send_email
 from services.email_service import test_email_connection
 from config import email_config
-from utils import describe_password_policy, log_audit, parse_ip_entries, validate_ip_entries
+from utils import describe_password_policy, log_audit, normalize_password_policy, parse_ip_entries, validate_ip_entries
 
 admin_bp = Blueprint('admin', __name__, url_prefix='/admin')
 DEFAULT_RESET_PASSWORD = '123456'
@@ -2024,7 +2024,7 @@ def add_user():
             cur.close()
             conn.close()
             flash(error_msg, "danger")
-            return redirect(url_for('admin.settings'))
+            return redirect(url_for('admin.settings') + '#add-user')
 
         is_valid_ip_list, invalid_entries = validate_ip_entries(allowed_ip_list)
         if not is_valid_ip_list:
@@ -2032,7 +2032,7 @@ def add_user():
             conn.close()
             invalid_text = ', '.join(invalid_entries)
             flash(f'허용 IP 형식이 올바르지 않습니다: {invalid_text}', "danger")
-            return redirect(url_for('admin.settings'))
+            return redirect(url_for('admin.settings') + '#add-user')
 
         hashed_password = generate_password_hash(password)
 
@@ -2490,11 +2490,13 @@ def update_security_settings():
         
         conn.commit()
         # 화면의 비밀번호 안내 문구를 새로고침 없이 갱신하도록 현재 정책 문구 반환
-        policy_hint = describe_password_policy(_load_security_settings(cur))
+        saved_settings = _load_security_settings(cur)
+        policy_hint = describe_password_policy(saved_settings)
+        policy_rules = normalize_password_policy(saved_settings)
         cur.close()
         conn.close()
         
-        return jsonify({'success': True, 'message': f'{setting_type} 설정이 저장되었습니다.', 'password_policy_hint': policy_hint})
+        return jsonify({'success': True, 'message': f'{setting_type} 설정이 저장되었습니다.', 'password_policy_hint': policy_hint, 'password_policy': policy_rules})
     
     except Exception as e:
         print(f"Security settings error: {str(e)}")

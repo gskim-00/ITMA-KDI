@@ -6,6 +6,19 @@ ONE ITMA 변경 이력입니다. 버전 규칙과 작성 양식은 `AGENTS.md`�
 ## [Unreleased]
 - (다음 변경 사항을 여기에 먼저 적고, 배포 시 버전 번호를 붙입니다)
 
+## [1.4.1] - 2026-12-01 ([PLAN-20261201-01])
+### 수정
+- auth·admin: 비밀번호가 보안 정책에 맞지 않으면 작성 중인 화면을 벗어나던 문제 — 전송 전에 브라우저에서 같은 정책으로 검사해 화면을 유지하고 새 비밀번호 칸에 빨간 테두리·사유 표시(IP·MAC 오류 표시와 같은 방식). 신규 계정 등록, 사용자 정보 수정, 내 정보 변경, 프로필 비밀번호 변경, 강제 변경·초기 설정 화면 (`static/js/password-policy.js` 신규, `app.py`·`utils/helpers.py` `normalize_password_policy`, `templates/base.html`, `templates/force_change_password.html`, `templates/password_setup.html`, `static/js/user-manager.js`)
+- admin: 신규 계정 등록 서버 검사 오류(비밀번호 정책·허용 IP) 시 관리자 첫 화면 대신 신규 계정 등록 화면으로 복귀 (`blueprints/admin.py` `add_user`)
+- admin: 사용자 정보 수정 창에 [취소]·[저장] 버튼이 보이지 않던 문제 — 스크롤 창 안 `<form>` 레이아웃 보정으로 본문만 스크롤, 버튼 항상 표시 (`static/css/common.css`)
+### 변경
+- admin: 사용자 정보 수정의 비밀번호 '강도 약함' 자체 검사를 보안 정책 검사로 교체, 보안 설정 저장 시 검사 규칙 즉시 갱신 (`static/js/user-manager.js`, `static/js/security-settings.js`, `update_security_settings` 응답 `password_policy`)
+- `?v=`: `password-policy.js`(신규)·`common.css`·`user-manager.js`·`security-settings.js` 20261201b
+### 검증
+- 브라우저 검사 단위 확인 8/8 PASS(길이·대문자·숫자·특수문자 거부, 통과, 빈 값 허용, 경고 해제, 정책 변경 반영 — Node, 가짜 DOM)
+- 서버 확인 6/6 PASS(쓰기 롤백): 화면 정책 값·스크립트, 신규 계정 등록 오류 시 `#add-user` 복귀(정책·IP), 정책 저장 응답 규칙, 강제 변경 화면
+- Python AST·`node --check` 통과
+
 ## [1.4.0] - 2026-12-01 ([PLAN-20261125-02])
 ### 추가
 - admin: 사용자 현황 › 사용자 정보 수정에서 권한(사용자/매니저/관리자) 변경 — 본인 권한 낮추기·마지막 관리자 변경 차단, 다음 로그인부터 적용, 감사 로그에 이전 → 이후 기록 (`blueprints/admin.py` `update_user`, `templates/admin.html`, `templates/admin/sections/user_list.html`, `static/js/user-manager.js`)

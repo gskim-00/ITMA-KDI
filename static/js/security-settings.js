@@ -252,6 +252,9 @@ window.saveSecuritySettings = async function(settingType, triggerButton) {
             showResult(resultDiv, data.message || '설정이 저장되었습니다.');
             setSecuritySaveButtonState(saveButton, 'success');
             // 비밀번호 정책이 바뀌면 관리자 화면의 비밀번호 안내 문구도 함께 갱신
+            if (data.password_policy && window.itmaPasswordPolicyCheck) {
+                window.itmaPasswordPolicyCheck.setPolicy(data.password_policy);
+            }
             if (data.password_policy_hint) {
                 document.querySelectorAll('.password-policy-hint').forEach((el) => {
                     el.textContent = data.password_policy_hint;
