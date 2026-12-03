@@ -12,3 +12,8 @@
 | 2026-12-03 17:44 | 결정 | [1-2] Hyper-V 방화벽(WSL) `Enabled: False`(규칙 미적용) 확인 → 방화벽 규칙 추가 없이 먼저 시험 | |
 | 2026-12-03 17:44 | 수정 | [1-3] Ubuntu 테스트 서버 실행(포트 31999, 접속 IP 표시·기록 `/tmp/ipecho.log`). Ubuntu에 `192.168.0.39/24` 할당 확인(mirrored 동작). 이 PC localhost 접속 시 `127.0.0.1`, 이 PC에서 자기 LAN IP로 접속은 응답 없음 → 다른 기기 확인 대기 | |
 | 2026-12-03 17:55 | 검증 | [1-3] 다른 PC(192.168.0.24)에서 `http://192.168.0.39:31999` 접속 → 테스트 서버가 `192.168.0.24`로 인식(화면·`/tmp/ipecho.log`). **mirrored 모드에서 실제 접속 IP 전달 확인, 1단계 성공**. 방화벽 규칙 추가 불필요 | |
+| 2026-12-03 17:58 | 이슈 | [2-1] 사용자가 Docker Desktop WSL integration 해제·재시작 후 ITMA 컨테이너 3개가 목록에서 사라짐(원인 미확인). DB 볼륨 `project_flask_itma_v11_postgres_data`(63.9MB)는 보존 확인 | |
+| 2026-12-03 17:58 | 수정 | `docker compose up -d`로 ITMA 재생성(같은 프로젝트·같은 DB 볼륨) → 3개 정상, `/login` 200, 데이터 확인(자산 6·사용자 4·감사 로그 17:53까지) | `docker-compose.yml` |
+| 2026-12-03 17:58 | 검증 | [2-1] Ubuntu의 `docker`가 Docker Desktop에 연결되지 않음 확인(integration 해제 완료) | |
+| 2026-12-03 17:59 | 수정 | [2-1] Ubuntu에 Docker Engine 설치(공식 저장소, noble): engine 29.10.1, Compose v5.3.1, systemd 서비스 active, `user` 계정 docker 그룹 추가. Docker Desktop 연결 링크 `/usr/bin/docker` 제거 | Ubuntu `/etc/apt/sources.list.d/docker.list` |
+| 2026-12-03 17:59 | 수정 | [2-2] 테스트 컨테이너 `ipecho`(python:3-alpine, `-p 31998:31999`) 실행 — 다른 기기 접속 확인 대기. Docker Desktop ITMA는 영향 없음(`/login` 200) | |
