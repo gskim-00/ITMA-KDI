@@ -6,3 +6,9 @@
 |------|------|------|----------|
 | 2026-12-03 17:20 | 이슈 | 허용 IP 로그인 실패 확인: 계정 `123`(허용 `192.168.0.24/24`) 로그인 실패 4회 모두 인식 IP `172.19.0.1`, 최근 7일 접속 로그 IP 모두 `172.19.0.1`(Docker Desktop 네트워크 게이트웨이). 원인: Windows Docker Desktop이 원래 접속 IP를 바꿈. 추가 발견: Nginx `set_real_ip_from 10.0.0.0/8·192.168.0.0/16`이 사내망 헤더 조작으로 IP 제한 우회 가능 | `utils/helpers.py`, `infra/nginx/templates/default.https.conf.template` |
 | 2026-12-03 17:34 | 시작 | 사용자 요청(WSL2 Ubuntu + Docker Engine + mirrored 네트워크로 테스트). 현재 환경 확인(WSL 2.6.3, Ubuntu 24.04 systemd, Ubuntu의 docker는 Docker Desktop 링크, `.wslconfig` 없음, 터미널 관리자 아님) 후 단계별 계획 작성, 상태 계획. 시스템 설정 변경 없음 | `DOCS/ACTIVE/PLAN-20261203-01_wsl-mirrored-client-ip.md` |
+| 2026-12-03 17:35 | 시작 | 사용자 승인("진행"). 확인 사항 1~4 동의로 간주, 1단계 시작. 상태 진행중 | |
+| 2026-12-03 17:44 | 수정 | [1-1] `%USERPROFILE%\.wslconfig` 생성(`networkingMode=mirrored`), `wsl --shutdown`, Docker Desktop 재시작 — ITMA 컨테이너 3개 정상 기동, `https://localhost:30443/login` 200 | `%USERPROFILE%\.wslconfig` |
+| 2026-12-03 17:44 | 이슈 | mirrored 모드에서 Docker Desktop이 Windows 30080·30443 포트를 열지 않음 → `192.168.0.39`·`172.16.3.100`으로 ITMA 접속 불가(이 PC의 localhost만 가능). **다른 PC에서 ITMA 접속 중단 상태** | |
+| 2026-12-03 17:44 | 결정 | [1-2] Hyper-V 방화벽(WSL) `Enabled: False`(규칙 미적용) 확인 → 방화벽 규칙 추가 없이 먼저 시험 | |
+| 2026-12-03 17:44 | 수정 | [1-3] Ubuntu 테스트 서버 실행(포트 31999, 접속 IP 표시·기록 `/tmp/ipecho.log`). Ubuntu에 `192.168.0.39/24` 할당 확인(mirrored 동작). 이 PC localhost 접속 시 `127.0.0.1`, 이 PC에서 자기 LAN IP로 접속은 응답 없음 → 다른 기기 확인 대기 | |
+| 2026-12-03 17:55 | 검증 | [1-3] 다른 PC(192.168.0.24)에서 `http://192.168.0.39:31999` 접속 → 테스트 서버가 `192.168.0.24`로 인식(화면·`/tmp/ipecho.log`). **mirrored 모드에서 실제 접속 IP 전달 확인, 1단계 성공**. 방화벽 규칙 추가 불필요 | |
