@@ -1,4 +1,11 @@
-<div class="content-card itma-page">
+<!-- 사업장별 조회 카드 (페이지 맨 위, itma-handler.js가 카드 렌더링) -->
+<section id="itmaSiteSection" class="itma-site-section" aria-label="사업장별 조회">
+    <div id="itmaSiteTabs" class="itma-site-grid" role="tablist" aria-label="사업장별 조회"></div>
+    <!-- 더보기·접기 버튼은 ARIA 구조상 tablist 밖(그리드 아래 오른쪽)에 둔다 -->
+    <button type="button" id="btnItmaSiteMore" class="itma-site-more" aria-controls="itmaSiteTabs" aria-expanded="false" hidden></button>
+</section>
+
+<div id="itmaPageCard" class="content-card itma-page">
     <div class="content-card-header itma-header-search">
         <div id="itmaGlobalSearchPanel" class="itma-global-search-panel" role="search" aria-label="ITMA 전체 검색">
             <div class="itma-global-search-row">
@@ -14,67 +21,112 @@
     </div>
 
     <div class="content-card-body">
-        <!-- 사업장별 조회 (itma-handler.js renderSiteTabs) -->
-        <div id="itmaSiteTabs" class="itma-site-tabs mb-3" role="tablist" aria-label="사업장별 조회"></div>
-        <div class="itma-toolbar mb-3 d-flex align-items-center">
-<!--
-            <div class="small text-muted itma-meta">
-                <div>마지막 업데이트 : <span id="itmaLastUpdated">-</span></div>
-                <div>입력 시간 : <span id="itmaInputAt">-</span></div>
-                <div>서버 시간 : <span id="itmaServerTime">-</span></div>
+        <!-- 목록 툴바: 모드 | 보기 | 편집 | 파일 | 필터 | 컬럼 (아이콘 버튼 툴팁은 itma-handler.js가 [data-itma-tooltip]에 초기화) -->
+        <div class="itma-toolbar mb-3">
+            <!-- 모드: 조회/수정 전환 -->
+            <div class="itma-toolbar-section itma-toolbar-mode">
+                <div id="itmaModeSwitch" class="btn-group itma-mode-switch" role="group" aria-label="화면 모드">
+                    <input type="radio" class="btn-check" name="itmaMode" id="itmaModeView" value="view" autocomplete="off" checked>
+                    <label class="btn btn-outline-primary" for="itmaModeView"><i class="bi bi-eye" aria-hidden="true"></i> 조회</label>
+                    <input type="radio" class="btn-check" name="itmaMode" id="itmaModeEdit" value="edit" autocomplete="off">
+                    <label class="btn btn-outline-primary" for="itmaModeEdit"><i class="bi bi-pencil" aria-hidden="true"></i> 수정</label>
+                </div>
+                <span id="itmaModeHint" class="itma-mode-hint" tabindex="0" hidden><i class="bi bi-lock" aria-hidden="true"></i> 수정 권한이 없습니다</span>
+                <span id="itmaModeLive" class="visually-hidden" aria-live="polite"></span>
             </div>
--->
-            <div class="itma-actions ms-auto d-flex align-items-center gap-2" role="group" aria-label="ITMA 작업 그룹">
-                <div class="btn-group" role="group" aria-label="ITMA 작업 그룹">
-                    <a href="/itma/assets/new" id="btnItmaAddRow" class="btn btn-outline-secondary">
-                        <i class="bi bi-plus-square"></i> 자산 추가
+
+            <!-- 보기: 대시보드·내구연한·변경이력 (index.html 제목 영역에서 이동) -->
+            <div class="itma-toolbar-section">
+                <div class="btn-group itma-toolbar-group" role="group" aria-label="보기">
+                    <div class="btn-group" role="group">
+                        <a href="{{ url_for('itma.page') }}" class="btn btn-outline-success itma-icon-btn" aria-label="대시보드" title="대시보드" data-itma-tooltip>
+                            <i class="bi bi-speedometer2" aria-hidden="true"></i>
+                        </a>
+                        <button type="button" class="btn btn-outline-success dropdown-toggle dropdown-toggle-split itma-split-toggle" data-bs-toggle="dropdown" aria-expanded="false" aria-label="대시보드 방식 선택" title="대시보드 방식 선택" data-itma-tooltip>
+                            <span class="visually-hidden">대시보드 방식 선택</span>
+                        </button>
+                        <ul class="dropdown-menu">
+                            <li><a class="dropdown-item itma-dashboard-open-option" href="#" data-dashboard-mode="modal"><i class="bi bi-layout-sidebar-inset" aria-hidden="true"></i> 모달로 보기</a></li>
+                            <li><hr class="dropdown-divider"></li>
+                            <li><a class="dropdown-item itma-dashboard-open-option" href="#" data-dashboard-mode="window" data-refresh-minutes="5"><i class="bi bi-box-arrow-up-right" aria-hidden="true"></i> 새 창</a></li>
+                        </ul>
+                    </div>
+                    <button type="button" id="btnOpenItmaDurability" class="btn btn-outline-danger itma-icon-btn" aria-label="내구연한" title="내구연한" data-itma-tooltip>
+                        <i class="bi bi-exclamation-diamond" aria-hidden="true"></i>
+                    </button>
+                    <button type="button" id="btnOpenItmaHistory" class="btn btn-outline-primary itma-icon-btn" aria-label="변경이력" title="변경이력" data-itma-tooltip>
+                        <i class="bi bi-clock-history" aria-hidden="true"></i>
+                    </button>
+                </div>
+            </div>
+
+            <!-- 편집: 수정 모드에서만 표시 -->
+            <div class="itma-toolbar-section itma-edit-only">
+                <div class="btn-group itma-toolbar-group" role="group" aria-label="편집">
+                    <a href="/itma/assets/new" id="btnItmaAddRow" class="btn btn-primary itma-add-btn">
+                        <i class="bi bi-plus-lg" aria-hidden="true"></i> 자산 추가
                     </a>
-                    <button type="button" id="btnItmaSelectAll" class="btn btn-outline-secondary">
-                        <i class="bi bi-check2-square"></i> 전체 선택
+                    <button type="button" id="btnItmaSelectAll" class="btn btn-outline-secondary itma-icon-btn" aria-label="모두 선택" title="모두 선택" data-itma-tooltip>
+                        <i class="bi bi-check2-square" aria-hidden="true"></i>
                     </button>
-                    <button type="button" id="btnItmaBulkEdit" class="btn btn-outline-secondary">
-                        <i class="bi bi-pencil-square"></i> 일괄 수정
+                    <button type="button" id="btnItmaBulkEdit" class="btn btn-outline-secondary itma-icon-btn" aria-label="일괄 수정" title="일괄 수정" data-itma-tooltip>
+                        <i class="bi bi-pencil-square" aria-hidden="true"></i>
+                        <span id="itmaBulkEditCount" class="badge itma-count-badge" hidden></span>
                     </button>
-                    <button type="button" id="btnItmaDeleteSelected" class="btn btn-outline-secondary">
-                        <i class="bi bi-trash"></i> 선택 삭제
-                    </button>
-                </div>
-                <div class="btn-group" role="group" aria-label="파일 작업">
-                    <button type="button" id="btnOpenItmaUploadModal" class="btn btn-outline-secondary">
-                        <i class="bi bi-upload"></i> <!-- 업로드 -->
-                    </button>
-                    <button type="button" class="btn btn-outline-secondary dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false">
-                        <i class="bi bi-download"></i> <!-- 다운로드 -->
-                    </button>
-                    <ul class="dropdown-menu">
-                        <li>
-                            <button type="button" id="btnItmaDownloadSelected" class="dropdown-item">
-                                <i class="bi bi-check2-square"></i> 선택 항목 
-                            </button>
-                        </li>
-                        <li>
-                            <button type="button" id="btnItmaDownloadAll" class="dropdown-item">
-                                <i class="bi bi-list-check"></i> 모든 항목
-                            </button>
-                        </li>
-                    </ul>
-                </div>
-                <div class="btn-group" role="group" aria-label="필터 그룹">
-                    <!-- 필터 토글 버튼 -->
-                    <button type="button" id="btnItmaToggleFilters" class="btn btn-outline-secondary">
-                        <i class="bi bi-funnel"></i> 필터
-                    </button>
-                    <button type="button" id="btnItmaClearFilters" class="btn btn-outline-secondary">
-                        <i class="bi bi-funnel"></i> <i class="bi bi-arrow-clockwise"></i>
-                    </button>
-                    <button type="button" id="btnItmaRefresh" class="btn btn-outline-secondary">
-                        <i class="bi bi-arrow-clockwise"></i>
+                    <button type="button" id="btnItmaDeleteSelected" class="btn btn-outline-secondary itma-icon-btn" aria-label="선택 삭제" title="선택 삭제" data-itma-tooltip>
+                        <i class="bi bi-trash" aria-hidden="true"></i>
+                        <span id="itmaDeleteCount" class="badge itma-count-badge" hidden></span>
                     </button>
                 </div>
-                <div class="itma-column-legend-wrap" role="group" aria-label="컬럼 그룹">
+            </div>
+
+            <!-- 파일: 업로드(수정 모드)·다운로드 -->
+            <div class="itma-toolbar-section">
+                <div class="btn-group itma-toolbar-group itma-file-group" role="group" aria-label="파일">
+                    <button type="button" id="btnOpenItmaUploadModal" class="btn btn-outline-secondary itma-icon-btn itma-edit-only" aria-label="엑셀 업로드" title="엑셀 업로드" data-itma-tooltip>
+                        <i class="bi bi-upload" aria-hidden="true"></i>
+                    </button>
+                    <div class="btn-group" role="group">
+                        <button type="button" class="btn btn-outline-secondary dropdown-toggle itma-icon-btn" data-bs-toggle="dropdown" aria-expanded="false" aria-label="엑셀 다운로드" title="엑셀 다운로드" data-itma-tooltip>
+                            <i class="bi bi-download" aria-hidden="true"></i>
+                        </button>
+                        <ul class="dropdown-menu">
+                            <li>
+                                <button type="button" id="btnItmaDownloadSelected" class="dropdown-item">
+                                    <i class="bi bi-check2-square" aria-hidden="true"></i> 선택 항목
+                                </button>
+                            </li>
+                            <li>
+                                <button type="button" id="btnItmaDownloadAll" class="dropdown-item">
+                                    <i class="bi bi-list-check" aria-hidden="true"></i> 모든 항목
+                                </button>
+                            </li>
+                        </ul>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 필터: 필터 열기·필터 초기화·새로고침 -->
+            <div class="itma-toolbar-section">
+                <div class="btn-group itma-toolbar-group" role="group" aria-label="필터">
+                    <button type="button" id="btnItmaToggleFilters" class="btn btn-outline-secondary itma-icon-btn" aria-controls="itmaFilterRow" aria-expanded="false" aria-label="필터 열기" title="필터 열기" data-itma-tooltip>
+                        <i class="bi bi-funnel" aria-hidden="true"></i>
+                    </button>
+                    <button type="button" id="btnItmaClearFilters" class="btn btn-outline-secondary itma-icon-btn" aria-label="필터 초기화" title="필터 초기화" data-itma-tooltip>
+                        <span class="itma-icon-combo" aria-hidden="true"><i class="bi bi-funnel"></i><i class="bi bi-x itma-icon-combo-sub"></i></span>
+                    </button>
+                    <button type="button" id="btnItmaRefresh" class="btn btn-outline-secondary itma-icon-btn" aria-label="새로고침" title="새로고침" data-itma-tooltip>
+                        <i class="bi bi-arrow-clockwise" aria-hidden="true"></i>
+                    </button>
+                </div>
+            </div>
+
+            <!-- 컬럼: 표시 컬럼 설정 패널·페이지당 행 수 -->
+            <div class="itma-toolbar-section itma-toolbar-columns">
+                <div class="itma-column-legend-wrap" role="group" aria-label="컬럼">
                     <!-- 컬럼 범례 토글 버튼 -->
-                    <button type="button" id="btnItmaToggleColumnLegend" class="btn btn-outline-secondary btn-sm" aria-expanded="false" aria-controls="itmaColumnLegendPanel">
-                        <i class="bi bi-layout-three-columns"></i> 컬럼
+                    <button type="button" id="btnItmaToggleColumnLegend" class="btn btn-outline-secondary itma-icon-btn" aria-expanded="false" aria-controls="itmaColumnLegendPanel" aria-label="컬럼 설정" title="컬럼 설정" data-itma-tooltip>
+                        <i class="bi bi-layout-three-columns" aria-hidden="true"></i>
                     </button>
                     <div id="itmaColumnLegendPanel" class="itma-column-legend-panel d-none" role="dialog" aria-modal="false" aria-labelledby="itmaColumnLegendTitle" tabindex="-1">
                         <div class="itma-column-legend-header">
@@ -107,7 +159,8 @@
                     </div>
                 </div>
                 <div class="d-flex align-items-center gap-2 itma-rows-control">
-                    <select id="itmaRowsPerPage" class="form-select form-select-sm" style="width: auto;">
+                    <label for="itmaRowsPerPage" class="visually-hidden">페이지당 행 수</label>
+                    <select id="itmaRowsPerPage" class="form-select form-select-sm" style="width: auto;" title="페이지당 행 수">
                         <option value="10">10</option>
                         <option value="30">30</option>
                         <option value="50">50</option>
@@ -212,9 +265,9 @@
                 </tbody>
             </table>
         </div>
-        <div class="d-flex mt-3 justify-content-between align-items-center">
+        <div class="d-flex flex-wrap gap-2 mt-3 justify-content-between align-items-center">
             <!-- 좌측: 페이지 정보 + 페이지네이션 -->
-            <div class="d-flex align-items-center gap-3">
+            <div class="d-flex flex-wrap align-items-center gap-3">
                 <span class="small text-muted" id="itmaPaginationInfo"></span>
                 <ul class="pagination pagination-sm mb-0" id="itmaPaginationControls"></ul>
             </div>
@@ -228,6 +281,7 @@
                 <span>서버 시간 : <span id="itmaServerTime" class="text-body">-</span></span>
             </div>
         </div>
+    </div>
 </div>
 
 <div class="modal fade" id="itmaColumnAddModal" tabindex="-1" aria-labelledby="itmaColumnAddModalLabel" aria-hidden="true">

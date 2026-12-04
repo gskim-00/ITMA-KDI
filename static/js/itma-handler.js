@@ -67,12 +67,27 @@ class ItmaHandler {
         this.columnLegendStorageKey = this.makeUserStorageKey("itma_column_legend_state_v1");
         this.customColumnDefsStorageKey = this.makeUserStorageKey("itma_custom_column_defs_v1");
         this.columnWidthStorageKey = this.makeUserStorageKey("itma_column_width_state_v1");
-        // 번호·관리(상세정보/수정 버튼) 컬럼은 항상 맨 앞에 고정
+        // 번호 컬럼은 맨 앞, 관리(상세정보/수정 아이콘) 컬럼은 맨 끝에 고정 (숨김·이동 불가)
         this.fixedColumnKeys = new Set(["row_no", "actions"]);
+        this.leadingFixedColumnKeys = ["row_no"];
+        this.trailingFixedColumnKeys = ["actions"];
         this.requiredVisibleColumnKeys = new Set(["row_no", "actions", "category", "asset_id"]);
+        // 조회/수정 모드: 주소(mode) → 계정별 저장값 → 조회 순으로 적용
+        this.listModeStorageKey = this.makeUserStorageKey("itma_list_mode_v1");
+        this.requestedListMode = "view";
+        this.listMode = "view";
+        // 템플릿이 권한을 넘겨준 경우에만 권한 확인 완료로 본다 (서버 조회 후 다시 true)
+        this.permissionsKnown = Boolean(window.itmaInitialPermissions && Object.keys(window.itmaInitialPermissions).length);
+        // 사업장 카드 '더보기' 펼침 상태 (계정별 저장)
+        this.siteMoreStorageKey = this.makeUserStorageKey("itma_site_more_expanded_v1");
+        this.siteMoreExpanded = this.loadSiteMoreExpanded();
+        this.siteMoreForced = false;
+        this.siteCardsCollapsible = false;
+        this.siteCardsLastWidth = 0;
+        this.siteCardsResizeFrame = 0;
         this.columnMinWidthMap = {
             row_no: 70,
-            actions: 150,
+            actions: 56,
             site: 110,
             category: 140,
             asset_id: 170,
@@ -169,9 +184,22 @@ class ItmaHandler {
             if (e.currentTarget.classList.contains("disabled")) return;
             this.createNewRow();
         });
-        document.getElementById("btnItmaDeleteSelected")?.addEventListener("click", () => this.deleteSelectedRows());
+        // 일괄 수정·선택 삭제는 HTML disabled 대신 aria-disabled로 비활성 처리 → 클릭 차단
+        document.getElementById("btnItmaDeleteSelected")?.addEventListener("click", (e) => {
+            if (e.currentTarget.getAttribute("aria-disabled") === "true") {
+                e.preventDefault();
+                return;
+            }
+            this.deleteSelectedRows();
+        });
         document.getElementById("btnItmaSelectAll")?.addEventListener("click", () => this.toggleSelectAllFiltered());
-        document.getElementById("btnItmaBulkEdit")?.addEventListener("click", () => this.openBulkEditModal());
+        document.getElementById("btnItmaBulkEdit")?.addEventListener("click", (e) => {
+            if (e.currentTarget.getAttribute("aria-disabled") === "true") {
+                e.preventDefault();
+                return;
+            }
+            this.openBulkEditModal();
+        });
         document.getElementById("btnItmaBulkEditApply")?.addEventListener("click", () => this.applyBulkEdit());
         document.getElementById("btnItmaTemplateDownload")?.addEventListener("click", () => {
             window.location.href = "/itma/assets/template-download";
@@ -303,16 +331,23 @@ class ItmaHandler {
 
 
         this.applyInitialQueryFilters();
-        document.getElementById("itmaSiteTabs")?.addEventListener("click", (e) => {
+        const siteTabsEl = document.getElementById("itmaSiteTabs");
+        siteTabsEl?.addEventListener("click", (e) => {
             const tab = e.target.closest("[data-site]");
             if (!tab) return;
             this.siteFilter = String(tab.dataset.site || "");
             this.applyFiltersAndSort();
         });
+        siteTabsEl?.addEventListener("keydown", (e) => this.handleSiteCardKeydown(e));
+        document.getElementById("btnItmaSiteMore")?.addEventListener("click", () => this.toggleSiteCardsExpanded());
+        this.observeSiteCardsResize();
+        this.initListModeControls();
         this.showStoredFlashMessage();
 
         this.setFilterRowVisibility(this.filterPanelVisible);
         this.updateFilterToggleButton();
+        this.updateBulkActionButtons();
+        this.initItmaTooltips(document);
         this.syncGlobalSearchInput();
         this.ensureCustomColumnsOnTableStructure();
         this.initColumnLegendPanel();
@@ -353,32 +388,404 @@ class ItmaHandler {
         return site || this.siteNoneKey;
     }
 
+    // 사업장 카드 비율 표기 (분모: 서버가 반환한 조회 가능 자산 전체)
+    formatSitePercent(count, total) {
+        if (!total) return "0%";
+        const pct = Math.round((count / total) * 1000) / 10;
+        return `${Number.isInteger(pct) ? pct : pct.toFixed(1)}%`;
+    }
+
     renderSiteTabs() {
         const wrap = document.getElementById("itmaSiteTabs");
         if (!wrap) return;
+        // 재렌더링 전 포커스 위치 기억 (같은 사업장 카드로 복원)
+        const activeEl = document.activeElement;
+        const focusedSite = activeEl && wrap.contains(activeEl) && activeEl.matches?.("[data-site]")
+            ? String(activeEl.dataset.site || "")
+            : null;
+
+        // 건수·비율은 allItems 기준 (카드 선택·검색 필터·페이지와 무관)
+        const total = this.allItems.length;
         const counts = new Map();
         this.allItems.forEach((item) => {
             const key = this.getItemSiteKey(item);
             counts.set(key, (counts.get(key) || 0) + 1);
         });
-        const siteKeys = [...counts.keys()]
-            .filter((key) => key !== this.siteNoneKey)
-            .sort((a, b) => a.localeCompare(b, "ko"));
-        if (counts.has(this.siteNoneKey)) siteKeys.push(this.siteNoneKey);
-        if (this.siteFilter && !counts.has(this.siteFilter)) {
-            siteKeys.push(this.siteFilter);
-            counts.set(this.siteFilter, 0);
+        // 일반 사업장: 건수 있는 곳 + 링크로 선택된 0건 사업장
+        const namedKeys = [...counts.keys()].filter((key) => key !== this.siteNoneKey);
+        if (this.siteFilter && this.siteFilter !== this.siteNoneKey && !counts.has(this.siteFilter)) {
+            namedKeys.push(this.siteFilter);
         }
-        const tab = (key, label, count) => {
-            const active = this.siteFilter === key;
-            return `<button type="button" class="itma-site-tab${active ? " active" : ""}" data-site="${itmaEscapeHtml(key)}" role="tab" aria-selected="${active ? "true" : "false"}">
-                <span>${itmaEscapeHtml(label)}</span><span class="itma-site-tab-count">${count}</span>
+        namedKeys.sort((a, b) => a.localeCompare(b, "ko"));
+        // 미지정: 자산이 있거나 링크로 선택된 경우 항상 마지막
+        const showNone = counts.has(this.siteNoneKey) || this.siteFilter === this.siteNoneKey;
+        const cards = [
+            { key: "", label: "전체 사업장", count: total, type: "all" },
+            ...namedKeys.map((key) => ({ key, label: key, count: counts.get(key) || 0, type: "site" })),
+            ...(showNone ? [{ key: this.siteNoneKey, label: "미지정", count: counts.get(this.siteNoneKey) || 0, type: "none" }] : []),
+        ];
+        const iconMap = { all: "bi-buildings", site: "bi-geo-alt", none: "bi-question-circle" };
+        const activeIndex = Math.max(0, cards.findIndex((card) => card.key === this.siteFilter));
+
+        wrap.innerHTML = cards.map((card, index) => {
+            const active = index === activeIndex;
+            const pct = this.formatSitePercent(card.count, total);
+            const typeClass = card.type === "all" ? " is-all" : card.type === "none" ? " is-none" : "";
+            const label = itmaEscapeHtml(card.label);
+            return `<button type="button" class="itma-site-card${typeClass}${active ? " active" : ""}" role="tab" id="itmaSiteTab-${index}" data-site="${itmaEscapeHtml(card.key)}" aria-selected="${active ? "true" : "false"}" aria-controls="itmaTable" tabindex="${active ? "0" : "-1"}" title="${label}" aria-label="${label}, ${card.count}건, ${pct}">
+                <i class="bi ${iconMap[card.type]} itma-site-card-icon" aria-hidden="true"></i>
+                <span class="itma-site-card-name">${label}</span>
+                <span class="itma-site-card-count">${card.count}</span>
+                <span class="itma-site-card-pct">${pct}</span>
+                ${active ? '<i class="bi bi-check-circle-fill itma-site-card-check" aria-hidden="true"></i>' : ""}
             </button>`;
+        }).join("");
+
+        // 크기 단계: 일반 사업장(전체·미지정 제외) 0~6개 기본, 7개 이상 작게
+        wrap.dataset.density = namedKeys.length >= 7 ? "compact" : "normal";
+        this.siteCardsCollapsible = namedKeys.length >= 13;
+        document.getElementById("itmaTable")?.setAttribute("aria-labelledby", `itmaSiteTab-${activeIndex}`);
+
+        this.applySiteCardCollapse();
+
+        if (focusedSite !== null) {
+            const target = Array.from(wrap.querySelectorAll(".itma-site-card")).find((card) => card.dataset.site === focusedSite);
+            if (target && !target.hidden) {
+                this.setSiteCardRovingFocus(target, true);
+            } else {
+                const moreBtn = document.getElementById("btnItmaSiteMore");
+                if (moreBtn && !moreBtn.hidden) moreBtn.focus();
+                else wrap.querySelector(".itma-site-card.active")?.focus();
+            }
+        }
+    }
+
+    // 실제 컨테이너에서 처음 두 줄에 들어가는 카드 수 (카드 위치로 측정)
+    measureSiteCardTwoRowCapacity(cards) {
+        const tops = [];
+        cards.forEach((card) => {
+            const top = card.offsetTop;
+            if (!tops.some((value) => Math.abs(value - top) <= 2)) tops.push(top);
+        });
+        tops.sort((a, b) => a - b);
+        if (tops.length <= 2) return cards.length;
+        const secondTop = tops[1];
+        return cards.filter((card) => card.offsetTop <= secondTop + 2).length;
+    }
+
+    // 13개 이상일 때 두 줄만 표시하고 나머지는 '+N개 더보기'로 접기
+    applySiteCardCollapse() {
+        const wrap = document.getElementById("itmaSiteTabs");
+        if (!wrap) return;
+        const moreBtn = document.getElementById("btnItmaSiteMore");
+        const cards = Array.from(wrap.querySelectorAll(".itma-site-card"));
+        cards.forEach((card) => { card.hidden = false; });
+        this.siteMoreForced = false;
+        this.siteCardsLastWidth = wrap.clientWidth;
+
+        const hideMore = () => {
+            wrap.dataset.collapsed = "false";
+            if (moreBtn) {
+                moreBtn.hidden = true;
+                moreBtn.setAttribute("aria-expanded", "false");
+            }
         };
-        wrap.innerHTML = [
-            tab("", "전체 사업장", this.allItems.length),
-            ...siteKeys.map((key) => tab(key, key === this.siteNoneKey ? "미지정" : key, counts.get(key) || 0)),
-        ].join("");
+        // 컨테이너가 보이지 않으면 측정할 수 없으므로 모두 표시 (크기 변경 시 다시 계산)
+        if (!this.siteCardsCollapsible || !moreBtn || wrap.clientWidth === 0) {
+            hideMore();
+            return;
+        }
+        const capacity = this.measureSiteCardTwoRowCapacity(cards);
+        const hiddenCount = Math.max(0, cards.length - capacity);
+        if (hiddenCount === 0) {
+            hideMore();
+            return;
+        }
+        const activeIndex = cards.findIndex((card) => card.classList.contains("active"));
+        // 선택된 사업장이 숨겨지는 위치면 자동으로 펼침 (저장값은 바꾸지 않음)
+        this.siteMoreForced = !this.siteMoreExpanded && activeIndex >= capacity;
+        const expanded = this.siteMoreExpanded || this.siteMoreForced;
+        if (!expanded) {
+            cards.forEach((card, index) => { card.hidden = index >= capacity; });
+        }
+        wrap.dataset.collapsed = expanded ? "false" : "true";
+        moreBtn.hidden = false;
+        moreBtn.setAttribute("aria-expanded", expanded ? "true" : "false");
+        moreBtn.innerHTML = expanded
+            ? '<i class="bi bi-chevron-up" aria-hidden="true"></i> 접기'
+            : `<i class="bi bi-chevron-down" aria-hidden="true"></i> +${hiddenCount}개 더보기`;
+
+        // 숨겨진 카드에 포커스·tabindex가 남지 않도록 정리
+        const focused = document.activeElement;
+        if (focused && focused.hidden && cards.includes(focused)) moreBtn.focus();
+        const rovingCard = cards.find((card) => card.tabIndex === 0);
+        if (!rovingCard || rovingCard.hidden) {
+            const fallback = cards.find((card) => card.classList.contains("active") && !card.hidden) || cards.find((card) => !card.hidden);
+            if (fallback) this.setSiteCardRovingFocus(fallback, false);
+        }
+    }
+
+    toggleSiteCardsExpanded() {
+        const moreBtn = document.getElementById("btnItmaSiteMore");
+        const isExpanded = moreBtn?.getAttribute("aria-expanded") === "true";
+        if (isExpanded) {
+            if (this.siteMoreForced) {
+                // 선택된 사업장이 가려지므로 펼친 상태 유지
+                this.announceItma("선택된 사업장이 접히는 영역에 있어 펼친 상태를 유지합니다.", "info");
+                return;
+            }
+            this.siteMoreExpanded = false;
+        } else {
+            this.siteMoreExpanded = true;
+        }
+        this.saveSiteMoreExpanded();
+        this.applySiteCardCollapse();
+        // 사용자가 펼친 뒤 숨겨질 줄의 사업장을 선택하고 접으면, 접기 직후 자동으로 다시 펼쳐지므로 이유를 안내
+        if (isExpanded && this.siteMoreForced) {
+            this.announceItma("선택된 사업장이 접히는 영역에 있어 펼친 상태를 유지합니다.", "info");
+        }
+        moreBtn?.focus();
+    }
+
+    loadSiteMoreExpanded() {
+        try {
+            return window.localStorage.getItem(this.siteMoreStorageKey) === "true";
+        } catch (_error) {
+            return false;
+        }
+    }
+
+    saveSiteMoreExpanded() {
+        try {
+            window.localStorage.setItem(this.siteMoreStorageKey, this.siteMoreExpanded ? "true" : "false");
+        } catch (_error) {
+            // 저장소를 사용할 수 없어도 화면 전환은 동작
+        }
+    }
+
+    // 컨테이너 폭이 바뀌면 두 줄 기준 숨김 수를 다시 계산
+    observeSiteCardsResize() {
+        const wrap = document.getElementById("itmaSiteTabs");
+        if (!wrap) return;
+        const schedule = () => {
+            if (this.siteCardsResizeFrame) return;
+            this.siteCardsResizeFrame = window.requestAnimationFrame(() => {
+                this.siteCardsResizeFrame = 0;
+                if (wrap.clientWidth === this.siteCardsLastWidth) return;
+                this.applySiteCardCollapse();
+            });
+        };
+        if (typeof window.ResizeObserver === "function") {
+            new window.ResizeObserver(schedule).observe(wrap);
+        } else {
+            window.addEventListener("resize", schedule);
+        }
+    }
+
+    setSiteCardRovingFocus(card, focus = true) {
+        const wrap = document.getElementById("itmaSiteTabs");
+        if (!wrap || !card) return;
+        wrap.querySelectorAll(".itma-site-card").forEach((el) => { el.tabIndex = el === card ? 0 : -1; });
+        if (focus) card.focus();
+    }
+
+    // 좌우 화살표·Home·End로 포커스 이동, Enter/Space는 버튼 기본 동작(click)으로 선택
+    handleSiteCardKeydown(e) {
+        const card = e.target.closest?.(".itma-site-card");
+        if (!card) return;
+        const wrap = e.currentTarget;
+        const cards = Array.from(wrap.querySelectorAll(".itma-site-card")).filter((el) => !el.hidden);
+        const index = cards.indexOf(card);
+        if (index < 0) return;
+        let next = null;
+        if (e.key === "ArrowRight") next = cards[(index + 1) % cards.length];
+        else if (e.key === "ArrowLeft") next = cards[(index - 1 + cards.length) % cards.length];
+        else if (e.key === "Home") next = cards[0];
+        else if (e.key === "End") next = cards[cards.length - 1];
+        if (!next) return;
+        e.preventDefault();
+        this.setSiteCardRovingFocus(next, true);
+    }
+
+    // 화면 낭독기 안내 (필요 시 토스트도 함께 표시)
+    announceItma(message, toastType = "") {
+        const live = document.getElementById("itmaModeLive");
+        if (live) {
+            live.textContent = "";
+            window.setTimeout(() => { live.textContent = message; }, 50);
+        }
+        if (toastType && window.notify && typeof window.notify[toastType] === "function") {
+            window.notify[toastType](message);
+        }
+    }
+
+    // ===== 조회/수정 모드 =====
+    hasAnyEditPermission() {
+        return Boolean(this.permissions?.can_edit_all || (Array.isArray(this.permissions?.edit_categories) && this.permissions.edit_categories.length > 0));
+    }
+
+    canUseEditMode() {
+        return this.permissionsKnown && this.hasAnyEditPermission();
+    }
+
+    isEditMode() {
+        return this.listMode === "edit";
+    }
+
+    normalizeListMode(value) {
+        const mode = String(value || "").trim().toLowerCase();
+        return mode === "edit" || mode === "view" ? mode : "";
+    }
+
+    getUrlListMode() {
+        try {
+            return this.normalizeListMode(new URLSearchParams(window.location.search).get("mode"));
+        } catch (_error) {
+            return "";
+        }
+    }
+
+    loadStoredListMode() {
+        try {
+            return this.normalizeListMode(window.localStorage.getItem(this.listModeStorageKey));
+        } catch (_error) {
+            return "";
+        }
+    }
+
+    saveStoredListMode(mode) {
+        try {
+            window.localStorage.setItem(this.listModeStorageKey, mode);
+        } catch (_error) {
+            // 저장소를 사용할 수 없어도 주소·화면 전환은 동작
+        }
+    }
+
+    initListModeControls() {
+        // 우선순위: 유효한 주소값 → 저장값 → 조회
+        this.requestedListMode = this.getUrlListMode() || this.loadStoredListMode() || "view";
+        document.querySelectorAll('input[name="itmaMode"]').forEach((radio) => {
+            radio.addEventListener("change", (e) => {
+                if (!e.target.checked) return;
+                this.setListMode(e.target.value);
+            });
+        });
+        this.applyListMode({ rerender: false });
+    }
+
+    // 사용자가 직접 모드를 바꾼 경우: 저장 + 주소 동기화 + 안내
+    setListMode(value) {
+        const mode = this.normalizeListMode(value) || "view";
+        if (mode === "edit" && !this.canUseEditMode()) {
+            this.applyListMode({ rerender: false });
+            this.announceItma("수정 권한이 없습니다.");
+            return;
+        }
+        this.requestedListMode = mode;
+        this.saveStoredListMode(mode);
+        // 주소에 유효한 mode가 이미 있을 때만 맞춘다 (site·status·해시 유지)
+        if (this.getUrlListMode()) {
+            try {
+                const url = new URL(window.location.href);
+                url.searchParams.set("mode", mode);
+                window.history.replaceState(window.history.state, "", url.toString());
+            } catch (_error) {
+                // 주소 갱신 실패는 무시
+            }
+        }
+        this.applyListMode({ announce: true });
+    }
+
+    // 현재 권한·요청값으로 실제 모드를 계산해 화면에 적용 (검색·필터·정렬·페이지·선택은 유지)
+    applyListMode({ announce = false, rerender = true } = {}) {
+        const canEdit = this.canUseEditMode();
+        const previous = this.listMode;
+        this.listMode = this.requestedListMode === "edit" && canEdit ? "edit" : "view";
+
+        document.getElementById("itmaPageCard")?.setAttribute("data-itma-mode", this.listMode);
+        const viewRadio = document.getElementById("itmaModeView");
+        const editRadio = document.getElementById("itmaModeEdit");
+        if (viewRadio) viewRadio.checked = this.listMode === "view";
+        if (editRadio) {
+            editRadio.checked = this.listMode === "edit";
+            editRadio.disabled = !canEdit;
+        }
+        const hint = document.getElementById("itmaModeHint");
+        const showHint = this.permissionsKnown && !this.hasAnyEditPermission();
+        if (hint) hint.hidden = !showHint;
+        const switchEl = document.getElementById("itmaModeSwitch");
+        if (switchEl) {
+            if (showHint) switchEl.setAttribute("aria-describedby", "itmaModeHint");
+            else switchEl.removeAttribute("aria-describedby");
+        }
+        if (announce) this.announceItma(this.listMode === "edit" ? "수정 모드" : "조회 모드");
+
+        this.updateBulkActionButtons();
+        if (!rerender || previous === this.listMode) return;
+        // 모드별 관리 열·상세정보 모달·변경이력 복원 버튼 갱신
+        if (this.tableBody && this.filteredItems.length) this.render();
+        this.applyAssetDetailEditability();
+        this.renderHistoryModalContent();
+    }
+
+    // ===== 툴팁 (data-itma-tooltip, hover + focus) =====
+    getItmaTooltipText(el) {
+        // 우선순위: 동적 문구(비활성 사유 등) → data-itma-tooltip 값 → aria-label → 원래 title
+        return el.dataset.itmaTooltipText
+            || el.dataset.itmaTooltip
+            || el.getAttribute("aria-label")
+            || el.getAttribute("data-bs-original-title")
+            || "";
+    }
+
+    initItmaTooltips(root = document) {
+        if (typeof bootstrap === "undefined" || !bootstrap.Tooltip || !root) return;
+        this.itmaTooltipElements = this.itmaTooltipElements || new Set();
+        // 화면에서 사라진 요소의 툴팁 정리 (중복·잔상 방지)
+        this.itmaTooltipElements.forEach((el) => {
+            if (el.isConnected) return;
+            bootstrap.Tooltip.getInstance(el)?.dispose();
+            this.itmaTooltipElements.delete(el);
+        });
+        root.querySelectorAll("[data-itma-tooltip]").forEach((el) => {
+            if (bootstrap.Tooltip.getInstance(el)) return;
+            bootstrap.Tooltip.getOrCreateInstance(el, {
+                trigger: "hover focus",
+                title: () => this.getItmaTooltipText(el),
+            });
+            this.itmaTooltipElements.add(el);
+            if (el.dataset.itmaTooltipBound === "true") return;
+            el.dataset.itmaTooltipBound = "true";
+            // 드롭다운이 열리거나 동작 버튼을 누르면 툴팁을 닫는다 (비활성 사유는 유지)
+            el.addEventListener("show.bs.dropdown", () => bootstrap.Tooltip.getInstance(el)?.hide());
+            el.addEventListener("click", () => {
+                if (el.getAttribute("aria-disabled") === "true") return;
+                bootstrap.Tooltip.getInstance(el)?.hide();
+            });
+        });
+    }
+
+    disposeItmaTooltips(root) {
+        if (typeof bootstrap === "undefined" || !bootstrap.Tooltip || !root) return;
+        root.querySelectorAll("[data-itma-tooltip]").forEach((el) => {
+            bootstrap.Tooltip.getInstance(el)?.dispose();
+            this.itmaTooltipElements?.delete(el);
+        });
+    }
+
+    // 툴팁 문구 변경 (표시 중이면 즉시 갱신)
+    setItmaTooltipText(el, text) {
+        if (!el) return;
+        if (text) el.dataset.itmaTooltipText = text;
+        else delete el.dataset.itmaTooltipText;
+        const hasTooltip = typeof bootstrap !== "undefined" && Boolean(bootstrap.Tooltip);
+        const tip = hasTooltip ? bootstrap.Tooltip.getInstance(el) : null;
+        if (tip) {
+            tip.setContent({ ".tooltip-inner": this.getItmaTooltipText(el) });
+        } else if (!hasTooltip) {
+            // Bootstrap 툴팁을 쓸 수 없으면 기본 title로 대체
+            el.title = this.getItmaTooltipText(el);
+        }
     }
 
     loadColumnLegendState() {
@@ -488,6 +895,8 @@ class ItmaHandler {
                 const width = Number(val);
                 if (!Number.isFinite(width)) return;
                 const colKey = String(key);
+                // 관리 열 너비는 모드별 CSS(약 56px/96px)로만 정한다 (예전 저장값 무시)
+                if (colKey === "actions") return;
                 out[colKey] = Math.max(this.getColumnMinWidth(colKey), Math.min(900, Math.round(width)));
             });
             return out;
@@ -920,10 +1329,11 @@ class ItmaHandler {
             const insertAt = previousKey ? normalizedOrder.indexOf(previousKey) + 1 : normalizedOrder.length;
             normalizedOrder.splice(insertAt, 0, key);
         });
-        const fixedOrder = Array.from(this.fixedColumnKeys).filter((key) => keys.includes(key));
+        // 번호는 맨 앞, 관리 열은 맨 끝. 사이 컬럼은 저장된 순서를 그대로 유지
         normalizedOrder = [
-            ...fixedOrder,
+            ...this.leadingFixedColumnKeys.filter((key) => keys.includes(key)),
             ...normalizedOrder.filter((key) => !this.fixedColumnKeys.has(key)),
+            ...this.trailingFixedColumnKeys.filter((key) => keys.includes(key)),
         ];
         this.columnLegendState.order = normalizedOrder;
         keys.forEach((key) => {
@@ -942,20 +1352,29 @@ class ItmaHandler {
         }
     }
 
+    // 고정 컬럼 경계: 앞쪽(번호)·뒤쪽(관리) 고정 컬럼 수
+    getFixedColumnBoundary(order) {
+        return {
+            leadingCount: this.leadingFixedColumnKeys.filter((key) => order.includes(key)).length,
+            trailingCount: this.trailingFixedColumnKeys.filter((key) => order.includes(key)).length,
+        };
+    }
+
     async moveColumnOrder(columnKey, targetIndex) {
         this.normalizeColumnOrder();
         if (this.fixedColumnKeys.has(columnKey)) return;
         const order = [...this.columnLegendState.order];
         const fromIndex = order.indexOf(columnKey);
         if (fromIndex < 0) return;
-        const fixedCount = Array.from(this.fixedColumnKeys).filter((key) => order.includes(key)).length;
+        const { leadingCount, trailingCount } = this.getFixedColumnBoundary(order);
         let toIndex = Number.isFinite(Number(targetIndex)) ? Math.round(Number(targetIndex)) : fromIndex;
-        toIndex = Math.max(fixedCount, Math.min(order.length, toIndex));
+        toIndex = Math.max(leadingCount, Math.min(order.length - trailingCount, toIndex));
         order.splice(fromIndex, 1);
         if (fromIndex < toIndex) {
             toIndex -= 1;
         }
-        toIndex = Math.max(fixedCount, Math.min(order.length, toIndex));
+        // 제거 후 길이 기준으로 앞(번호)·뒤(관리) 경계 안에만 넣는다
+        toIndex = Math.max(leadingCount, Math.min(order.length - trailingCount, toIndex));
         order.splice(toIndex, 0, columnKey);
         this.columnLegendState.order = order;
         this.saveColumnLegendState();
@@ -978,7 +1397,7 @@ class ItmaHandler {
         const baseIndex = order.indexOf(baseKey);
         if (fromIndex < 0 || baseIndex < 0) return;
 
-        const fixedCount = Array.from(this.fixedColumnKeys).filter((key) => order.includes(key)).length;
+        const { leadingCount, trailingCount } = this.getFixedColumnBoundary(order);
         order.splice(fromIndex, 1);
 
         let insertIndex = baseIndex;
@@ -988,7 +1407,7 @@ class ItmaHandler {
         if (mode === "after") {
             insertIndex += 1;
         }
-        insertIndex = Math.max(fixedCount, Math.min(order.length, insertIndex));
+        insertIndex = Math.max(leadingCount, Math.min(order.length - trailingCount, insertIndex));
 
         order.splice(insertIndex, 0, dragKey);
         this.columnLegendState.order = order;
@@ -1104,6 +1523,7 @@ class ItmaHandler {
         const key = String(columnKey || "").trim();
         const widthNum = Number(width);
         if (!key || !Number.isFinite(widthNum)) return;
+        if (key === "actions") return;
         const minWidth = this.getColumnMinWidth(key);
         const normalized = Math.max(minWidth, Math.min(900, Math.round(widthNum)));
         this.columnWidthState[key] = normalized;
@@ -1321,6 +1741,7 @@ class ItmaHandler {
     async loadAssets(searchKeyword = this.globalSearchKeyword) {
         const keyword = String(searchKeyword || "").trim();
         this.globalSearchKeyword = keyword;
+        this.disposeItmaTooltips(this.tableBody);
         this.tableBody.innerHTML = `<tr><td colspan="${this.getTableColspan()}" class="text-muted py-4">검색 결과를 불러오는 중입니다...</td></tr>`;
         this.applyColumnLayout();
         try {
@@ -1340,6 +1761,8 @@ class ItmaHandler {
             this.permissions = data.permissions && typeof data.permissions === "object"
                 ? data.permissions
                 : this.permissions;
+            // 서버 응답으로 권한 확인 완료 → 수정 모드 사용 가능 여부 결정
+            this.permissionsKnown = true;
 
             this.allItems = Array.isArray(data.items) ? data.items : [];
             const serverCustomColumns = Array.isArray(data.custom_columns) ? data.custom_columns : [];
@@ -1397,6 +1820,7 @@ class ItmaHandler {
             this.refreshDurabilityModalContent();
             this.maybeShowDurabilityModalOnLoad();
         } catch (error) {
+            this.disposeItmaTooltips(this.tableBody);
             this.tableBody.innerHTML = `<tr><td colspan="${this.getTableColspan()}" class="text-danger py-4">${itmaEscapeHtml(error.message)}</td></tr>`;
             this.applyColumnLayout();
         }
@@ -1440,11 +1864,10 @@ class ItmaHandler {
     }
 
     syncPermissionUI() {
-        const hasAnyEdit = this.permissions?.can_edit_all || (Array.isArray(this.permissions?.edit_categories) && this.permissions.edit_categories.length > 0);
+        const hasAnyEdit = this.hasAnyEditPermission();
+        // 일괄 수정·선택 삭제는 aria-disabled로 updateBulkActionButtons()에서 처리 (HTML disabled 미사용)
         [
             "btnItmaAddRow",
-            "btnItmaBulkEdit",
-            "btnItmaDeleteSelected",
             "btnOpenItmaUploadModal",
             "btnItmaTemplateDownload",
             "btnItmaColumnAdd",
@@ -1463,6 +1886,8 @@ class ItmaHandler {
                 el.disabled = disabled;
             }
         });
+        // 권한이 바뀌면 모드(편집 권한 없으면 조회 고정)와 일괄 작업 버튼 상태를 다시 계산
+        this.applyListMode({ rerender: false });
     }
 
     applyGlobalSearch() {
@@ -1907,15 +2332,34 @@ renderDashboard() {
     }
 
 
+    // 선택된 자산 중 편집 권한이 있는 자산 id (일괄 수정·선택 삭제의 실제 대상, 배지 건수와 동일)
+    getSelectedEditableIds() {
+        const itemMap = new Map(this.allItems.map((item) => [String(item.id), item]));
+        return [...this.selectedIds].filter((id) => {
+            const item = itemMap.get(String(id));
+            return item && this.canEditItem(item);
+        });
+    }
+
+    // 일괄 작업 확인창 문구에 붙일 '편집 불가 제외' 안내
+    describeExcludedSelection(editableCount) {
+        const excluded = this.selectedIds.size - editableCount;
+        return excluded > 0 ? ` (수정 권한이 없는 ${excluded}건 제외)` : "";
+    }
+
     async deleteSelectedRows() {
-        const ids = [...this.selectedIds];
-        if (!ids.length) {
+        if (!this.selectedIds.size) {
             alert("삭제할 항목을 선택해주세요.");
+            return;
+        }
+        const ids = this.getSelectedEditableIds();
+        if (!ids.length) {
+            alert("수정 가능한 항목을 선택하세요.");
             return;
         }
 
 
-        const confirmed = window.confirm(`선택한 ${ids.length}개의 항목을 삭제하시겠습니까?`);
+        const confirmed = window.confirm(`선택한 항목 중 ${ids.length}개의 항목을 삭제하시겠습니까?${this.describeExcludedSelection(ids.length)}`);
         if (!confirmed) return;
 
 
@@ -1931,7 +2375,8 @@ renderDashboard() {
             }
 
 
-            this.selectedIds.clear();
+            // 삭제한 자산만 선택에서 뺀다 (편집 불가로 제외된 선택은 유지)
+            ids.forEach((id) => this.selectedIds.delete(id));
             await this.loadAssets();
         } catch (error) {
             alert(`항목 삭제 중 오류: ${error.message}`);
@@ -2079,20 +2524,50 @@ renderDashboard() {
 
 
     updateSelectAllButton() {
+        this.updateBulkActionButtons();
         const btn = document.getElementById("btnItmaSelectAll");
-        const bulkBtn = document.getElementById("btnItmaBulkEdit");
-        const deleteBtn = document.getElementById("btnItmaDeleteSelected");
         if (!btn) return;
-        const hasAnyEdit = this.permissions?.can_edit_all || (Array.isArray(this.permissions?.edit_categories) && this.permissions.edit_categories.length > 0);
         const filteredIds = this.filteredItems.map((item) => String(item.id));
         const hasRows = filteredIds.length > 0;
         const allSelected = hasRows && filteredIds.every((id) => this.selectedIds.has(id));
         btn.disabled = !hasRows;
-        if (bulkBtn) bulkBtn.disabled = this.selectedIds.size === 0 || !hasAnyEdit;
-        if (deleteBtn) deleteBtn.disabled = this.selectedIds.size === 0 || !hasAnyEdit;
-        btn.innerHTML = allSelected
-            ? '<i class="bi bi-x-square"></i> 선택 해제'
-            : '<i class="bi bi-check2-square"></i> 모두 선택';
+        const label = allSelected ? "선택 해제" : "모두 선택";
+        const icon = allSelected ? "bi-x-square" : "bi-check2-square";
+        if (btn.classList.contains("itma-icon-btn")) {
+            // 아이콘 버튼: 이름은 aria-label·툴팁으로 제공
+            btn.innerHTML = `<i class="bi ${icon}" aria-hidden="true"></i>`;
+            btn.setAttribute("aria-label", label);
+            this.setItmaTooltipText(btn, label);
+        } else {
+            btn.innerHTML = `<i class="bi ${icon}"></i> ${label}`;
+        }
+    }
+
+    // 일괄 수정·선택 삭제: aria-disabled + 툴팁 사유 + 편집 가능 선택 건수 배지
+    updateBulkActionButtons() {
+        const editableCount = this.getSelectedEditableIds().length;
+        let reason = "";
+        if (!this.selectedIds.size) reason = "항목을 먼저 선택하세요";
+        else if (!editableCount) reason = "수정 가능한 항목을 선택하세요";
+        [
+            ["btnItmaBulkEdit", "itmaBulkEditCount"],
+            ["btnItmaDeleteSelected", "itmaDeleteCount"],
+        ].forEach(([btnId, badgeId]) => {
+            const btn = document.getElementById(btnId);
+            if (btn) {
+                // 예전 HTML disabled가 남아 있으면 해제 (키보드로 비활성 사유 확인 가능하게)
+                btn.disabled = false;
+                btn.setAttribute("aria-disabled", reason ? "true" : "false");
+                // .disabled 클래스: 흐림 스타일용 (CSS에서 pointer-events 복원 → 툴팁 표시, 클릭은 JS에서 차단)
+                btn.classList.toggle("disabled", Boolean(reason));
+                this.setItmaTooltipText(btn, reason);
+            }
+            const badge = document.getElementById(badgeId);
+            if (badge) {
+                badge.textContent = String(editableCount);
+                badge.hidden = editableCount === 0;
+            }
+        });
     }
 
 
@@ -2101,10 +2576,15 @@ renderDashboard() {
             alert("수정할 항목을 선택해주세요.");
             return;
         }
+        const editableIds = this.getSelectedEditableIds();
+        if (!editableIds.length) {
+            alert("수정 가능한 항목을 선택하세요.");
+            return;
+        }
         const modalEl = document.getElementById("itmaBulkEditModal");
         if (!modalEl || typeof bootstrap === "undefined") return;
         const infoEl = document.getElementById("itmaBulkEditSelectionInfo");
-        if (infoEl) infoEl.textContent = `선택된 항목 ${this.selectedIds.size}건`;
+        if (infoEl) infoEl.textContent = `수정 대상 ${editableIds.length}건${this.describeExcludedSelection(editableIds.length)}`;
         this.clearBulkEditForm();
         bootstrap.Modal.getOrCreateInstance(modalEl).show();
     }
@@ -2118,9 +2598,10 @@ renderDashboard() {
 
 
     async applyBulkEdit() {
-        const ids = [...this.selectedIds];
+        // 실제 요청 대상 = 배지·확인창과 같은 편집 가능 선택 자산
+        const ids = this.getSelectedEditableIds();
         if (!ids.length) {
-            alert("수정할 항목을 선택해주세요.");
+            alert(this.selectedIds.size ? "수정 가능한 항목을 선택하세요." : "수정할 항목을 선택해주세요.");
             return;
         }
         const updates = {};
@@ -2222,15 +2703,20 @@ renderDashboard() {
     updateFilterToggleButton() {
         const btn = document.getElementById("btnItmaToggleFilters");
         if (!btn) return;
-        if (this.filterPanelVisible) {
-            btn.classList.remove("btn-outline-secondary");
-            btn.classList.add("btn-secondary");
-            btn.innerHTML = '<i class="bi bi-funnel-fill"></i> △';
-            return;
+        const visible = Boolean(this.filterPanelVisible);
+        btn.classList.toggle("btn-secondary", visible);
+        btn.classList.toggle("btn-outline-secondary", !visible);
+        btn.setAttribute("aria-expanded", visible ? "true" : "false");
+        // 펼침 상태는 아이콘(채움)·aria-expanded로 표시 ("▽/△" 문자 미사용)
+        const icon = visible ? "bi-funnel-fill" : "bi-funnel";
+        const label = visible ? "필터 닫기" : "필터 열기";
+        if (btn.classList.contains("itma-icon-btn")) {
+            btn.innerHTML = `<i class="bi ${icon}" aria-hidden="true"></i>`;
+            btn.setAttribute("aria-label", label);
+            this.setItmaTooltipText(btn, label);
+        } else {
+            btn.innerHTML = `<i class="bi ${icon}" aria-hidden="true"></i> 필터`;
         }
-        btn.classList.remove("btn-secondary");
-        btn.classList.add("btn-outline-secondary");
-        btn.innerHTML = '<i class="bi bi-funnel"></i> ▽';
     }
 
 
@@ -2880,6 +3366,9 @@ renderDashboard() {
             || document.querySelector("#itmaAssetDetailModal .itma-detail-field[data-field=\"durability_years\"]")?.value
         );
         this.setAssetDetailTabBadge("itmaDetailTabDurability", hasDurability ? "입력" : "");
+        // 상세 목록(장비상태·보안·변경·유지보수·SW·라이선스)을 다시 그린 뒤 공통으로 호출되므로
+        // 새로 생긴 삭제 버튼에도 읽기 전용 상태를 다시 적용한다
+        this.applyAssetDetailEditability();
     }
 
 
@@ -3389,6 +3878,8 @@ renderDashboard() {
     }
 
     handleAssetDetailModalClick(e) {
+        // 읽기 전용 상태에서는 항목 삭제를 막는다 (버튼은 숨겨져 있으나 방어)
+        if (!this.isAssetDetailEditable() && e.target.closest(".itma-spec-del, .itma-detail-delete-btn")) return;
         const specDelBtn = e.target.closest(".itma-spec-del");
         if (specDelBtn) {
             this.removeSpecItemRow(Number.parseInt(specDelBtn.dataset.index || "", 10));
@@ -3514,6 +4005,8 @@ renderDashboard() {
                 <td class="text-center"><button type="button" class="btn btn-sm btn-outline-danger itma-spec-del" data-index="${idx}" aria-label="삭제"><i class="bi bi-x-lg"></i></button></td>
             </tr>
         `).join("");
+        // 다시 그린 스펙 입력에도 읽기 전용 상태 적용
+        this.applyAssetDetailEditability();
     }
 
     collectSpecItemsFromDom() {
@@ -3971,33 +4464,86 @@ renderDashboard() {
 
         const modalEl = document.getElementById("itmaAssetDetailModal");
         this.applyPcPrinterFieldVisibility(normalizedCategory);
-        const canEdit = this.canEditCategory(normalizedCategory);
-        document.getElementById("btnItmaAssetDetailSave")?.classList.toggle("d-none", !canEdit);
-        document.getElementById("btnItmaAssetSoftwareSave")?.classList.toggle("d-none", !canEdit && normalizedCategory === "software");
-        document.getElementById("btnItmaAssetLicenseSave")?.classList.toggle("d-none", !canEdit && normalizedCategory === "license");
-        modalEl?.querySelectorAll("input, select, textarea, button").forEach((el) => {
-            if (
-                String(el.id || "").startsWith("btnItmaAsset")
-                || String(el.id || "").startsWith("btnItmaDetailAdd")
-                || String(el.id || "").startsWith("btnItmaSpec")
-            ) {
-                if (!canEdit && !String(el.id || "").includes("Save")) {
-                    el.disabled = true;
-                } else if (canEdit) {
-                    el.disabled = false;
+        // 편집 가능 = 수정 모드 + 카테고리 편집 권한 (비동기 로딩 후 다시 적용)
+        this.applyAssetDetailEditability();
+        if (modalEl) bootstrap.Modal.getOrCreateInstance(modalEl).show();
+    }
+
+    isAssetDetailEditable() {
+        return this.isEditMode() && Boolean(this.detailCurrentCategory) && this.canEditCategory(this.detailCurrentCategory);
+    }
+
+    // 상세정보 모달 읽기 전용/편집 상태 적용 (항목 재렌더링 후에도 호출)
+    applyAssetDetailEditability() {
+        const modalEl = document.getElementById("itmaAssetDetailModal");
+        if (!modalEl) return;
+        const editable = this.isAssetDetailEditable();
+        const body = modalEl.querySelector(".modal-body") || modalEl;
+
+        // 입력 잠금: 글자 입력은 readOnly(포커스·복사 가능), 선택형은 disabled. 원래 잠겨 있던 요소는 건드리지 않음
+        body.querySelectorAll("input, select, textarea").forEach((el) => {
+            const type = String(el.type || "").toLowerCase();
+            const useDisabled = el.tagName === "SELECT" || ["checkbox", "radio", "file", "range", "color", "button", "submit", "reset"].includes(type);
+            if (!editable) {
+                if (useDisabled) {
+                    if (!el.disabled) {
+                        el.disabled = true;
+                        el.dataset.itmaRoDisabled = "true";
+                    }
+                } else if (!el.readOnly) {
+                    el.readOnly = true;
+                    el.dataset.itmaRoReadonly = "true";
                 }
+                return;
+            }
+            if (el.dataset.itmaRoDisabled === "true") {
+                el.disabled = false;
+                delete el.dataset.itmaRoDisabled;
+            }
+            if (el.dataset.itmaRoReadonly === "true") {
+                el.readOnly = false;
+                delete el.dataset.itmaRoReadonly;
             }
         });
-        modalEl?.querySelectorAll("#itmaSpecItemsBody input").forEach((el) => {
-            el.disabled = !canEdit;
+
+        // 저장·추가·삭제·스펙 폼 버튼: 읽기 전용이면 숨김 (카테고리별 d-none 표시와 별개로 hidden 속성 사용)
+        const controlSelector = [
+            "#btnItmaAssetDetailSave",
+            "#btnItmaAssetSoftwareSave",
+            "#btnItmaAssetLicenseSave",
+            "[id^=\"btnItmaDetailAdd\"]",
+            "[id^=\"btnItmaSpec\"]",
+            ".itma-detail-delete-btn",
+            ".itma-spec-del",
+        ].join(", ");
+        modalEl.querySelectorAll(controlSelector).forEach((el) => {
+            el.hidden = !editable;
         });
-        if (modalEl) bootstrap.Modal.getOrCreateInstance(modalEl).show();
+
+        const notice = document.getElementById("itmaDetailReadonlyNotice");
+        if (notice) {
+            if (!notice.dataset.viewModeText) notice.dataset.viewModeText = notice.textContent.trim();
+            notice.textContent = this.isEditMode()
+                ? "이 카테고리의 편집 권한이 없어 조회만 가능합니다."
+                : notice.dataset.viewModeText;
+            notice.classList.toggle("d-none", editable);
+        }
+        const baseLink = document.getElementById("itmaDetailBaseInfoLink");
+        if (baseLink) {
+            const assetId = this.detailCurrentAssetId;
+            if (assetId) baseLink.setAttribute("href", `/itma/assets/${encodeURIComponent(assetId)}/edit`);
+            baseLink.classList.toggle("d-none", editable || !assetId);
+        }
     }
 
 
     async saveAssetDetails(scope = "pc") {
         const assetId = this.detailCurrentAssetId;
         if (!assetId) return;
+        if (!this.isAssetDetailEditable()) {
+            this.showAssetDetailFeedback("조회 모드에서는 저장할 수 없습니다.", "warning");
+            return;
+        }
         this.clearAssetDetailValidation();
         this.showAssetDetailFeedback("");
         const payload = this.collectAssetDetailForm();
@@ -4490,7 +5036,7 @@ renderDashboard() {
                     <td title="${itmaEscapeHtml(beforeVal)}">${itmaEscapeHtml(beforeVal)}</td>
                     <td title="${itmaEscapeHtml(afterVal)}">${itmaEscapeHtml(afterVal)}</td>
                     <td title="${this.historyText(item.actor)}">${this.historyText(item.actor)}</td>
-                    <td class="text-center">${canRestore ? `<button type="button" class="btn btn-sm btn-outline-primary itma-history-restore-btn" data-history-id="${item.id}">복원</button>` : '<span class="text-muted small">복원 불가</span>'}</td>
+                    <td class="text-center">${this.renderHistoryRestoreCell(item, canRestore, "btn-outline-primary")}</td>
                 </tr>`;
             }).join("");
         }
@@ -4515,7 +5061,7 @@ renderDashboard() {
                 <td title="${itmaEscapeHtml(itemName)}">${itmaEscapeHtml(itemName)}</td>
                 <td title="${itmaEscapeHtml(serial)}">${itmaEscapeHtml(serial)}</td>
                 <td title="${this.historyText(item.actor)}">${this.historyText(item.actor)}</td>
-                <td class="text-center">${canRestore ? `<button type="button" class="btn btn-sm btn-outline-danger itma-history-restore-btn" data-history-id="${item.id}">복원</button>` : '<span class="text-muted small">복원 불가</span>'}</td>
+                <td class="text-center">${this.renderHistoryRestoreCell(item, canRestore, "btn-outline-danger")}</td>
             </tr>`;
         }).join("");
     }
@@ -4536,7 +5082,26 @@ renderDashboard() {
     }
 
 
+    // 변경이력 복원은 수정 모드 + 기존 편집 권한일 때만 제공 (서버 RBAC·CSRF 검증은 그대로)
+    canRestoreHistory() {
+        return this.isEditMode() && this.hasAnyEditPermission();
+    }
+
+    renderHistoryRestoreCell(item, restorable, btnClass) {
+        if (!restorable) return '<span class="text-muted small">복원 불가</span>';
+        if (!this.canRestoreHistory()) {
+            return this.hasAnyEditPermission()
+                ? '<span class="text-muted small">수정 모드에서 복원</span>'
+                : '<span class="text-muted small">복원 불가</span>';
+        }
+        return `<button type="button" class="btn btn-sm ${btnClass} itma-history-restore-btn" data-history-id="${item.id}">복원</button>`;
+    }
+
     async restoreFromHistory(historyId) {
+        if (!this.canRestoreHistory()) {
+            alert("수정 모드에서만 복원할 수 있습니다.");
+            return;
+        }
         const confirmed = window.confirm("정말로 복원하시겠습니까?");
         if (!confirmed) return;
         try {
@@ -4640,6 +5205,8 @@ renderDashboard() {
 
     render() {
         this.hideSmartSuggestPanel();
+        // 행 교체 전에 관리 열 툴팁 정리 (남은 툴팁·중복 방지)
+        this.disposeItmaTooltips(this.tableBody);
         if (!this.filteredItems.length) {
             this.currentPageItemIds = [];
             this.tableBody.innerHTML = `<tr><td colspan="${this.getTableColspan()}" class="text-muted py-4">${this.getEmptyMessage()}</td></tr>`;
@@ -4687,7 +5254,6 @@ renderDashboard() {
                         </label>
                     </td>
                     <td class="itma-row-no-cell" data-column="row_no">${rowNo}</td>
-                    ${this.renderActionCell(item)}
                     ${this.renderReadonlyCell(item, "category")}
                     ${this.renderReadonlyCell(item, "site")}
                     ${this.renderReadonlyCell(item, "asset_id")}
@@ -4707,6 +5273,7 @@ renderDashboard() {
                     ${this.renderReadonlyColumnCells(item, this.detailColumnDefinitions)}
                     ${this.renderReadonlyColumnCells(item, this.specColumnDefinitions)}
                     ${this.renderCustomColumnCells(item)}
+                    ${this.renderActionCell(item)}
                 </tr>
             `;
         }).join("");
@@ -4720,6 +5287,7 @@ renderDashboard() {
         this.updateSelectAllButton();
         this.updateSelectCurrentPageCheckbox();
         this.updateFilterHighlights(this.currentFilters);
+        this.initItmaTooltips(this.tableBody);
     }
 
     renderCustomColumnCells(item) {
@@ -4731,17 +5299,23 @@ renderDashboard() {
         }).join("");
     }
 
+    // 관리 열(맨 오른쪽 고정): 조회 모드 = 상세정보 보기, 수정 모드 + 편집 가능 행 = 상세정보 + 수정
     renderActionCell(item) {
-        const editLabel = this.canEditItem(item) ? "수정" : "보기";
-        const editIcon = this.canEditItem(item) ? "bi-pencil-square" : "bi-eye";
+        const assetNo = itmaEscapeHtml(String(item?.asset_id || "").trim() || `#${item?.id ?? ""}`);
+        const editable = this.isEditMode() && this.canEditItem(item);
+        const detailIcon = editable ? "bi-card-list" : "bi-eye";
+        const detailTip = editable ? "상세정보" : "상세정보 보기";
+        const editLink = editable
+            ? `<a href="/itma/assets/${encodeURIComponent(item.id)}/edit" class="btn itma-row-icon-btn itma-row-edit-btn" aria-label="${assetNo} 수정" title="수정" data-itma-tooltip="수정">
+                    <i class="bi bi-pencil-square" aria-hidden="true"></i>
+                </a>`
+            : "";
         return `<td data-column="actions" class="itma-action-cell">
             <div class="itma-action-buttons">
-                <button type="button" class="btn btn-sm btn-outline-primary itma-row-detail-btn" title="상세정보 조회/수정">
-                    <i class="bi bi-card-list" aria-hidden="true"></i> 상세정보
+                <button type="button" class="btn itma-row-icon-btn itma-row-detail-btn" aria-label="${assetNo} 상세정보" title="${detailTip}" data-itma-tooltip="${detailTip}">
+                    <i class="bi ${detailIcon}" aria-hidden="true"></i>
                 </button>
-                <a href="/itma/assets/${encodeURIComponent(item.id)}/edit" class="btn btn-sm btn-outline-secondary itma-row-edit-btn" title="기본·장비 정보 ${editLabel}">
-                    <i class="bi ${editIcon}" aria-hidden="true"></i> ${editLabel}
-                </a>
+                ${editLink}
             </div>
         </td>`;
     }

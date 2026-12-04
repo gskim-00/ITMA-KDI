@@ -6,6 +6,25 @@ ONE ITMA 변경 이력입니다. 버전 규칙과 작성 양식은 `AGENTS.md`�
 ## [Unreleased]
 - (다음 변경 사항을 여기에 먼저 적고, 배포 시 버전 번호를 붙입니다)
 
+## [1.5.0] - 2026-12-04 ([PLAN-20261204-02])
+### 추가
+- itma: 자산 목록 **조회/수정 모드** 스위치 — 조회(기본)는 편집 도구(자산 추가·모두 선택·일괄 수정·선택 삭제·업로드) 숨김, 상세정보 모달 읽기 전용(안내·'기본·장비 정보 보기' 링크), 변경이력 복원 숨김. 수정은 편집 권한이 있을 때만, 주소 `?mode=edit|view` → 계정별 저장값 → 조회 순 적용 (`static/js/itma-handler.js`, `templates/ITMA/sections/itma_page.html`)
+- itma: 사업장 조회를 페이지 맨 위 **카드**로(아이콘·건수·비율·선택 체크) — 7개 이상 작은 카드, 13개 이상 실제 두 줄만 표시 + '+N개 더보기'(펼침 저장, 선택 카드가 가려지면 자동 펼침), 키보드 ←→·Home·End (`renderSiteTabs`, `static/css/itma.css`)
+- itma: 일괄 수정·선택 삭제에 편집 가능한 선택 건수 배지, 대상·확인창을 편집 가능 자산으로 일치("수정 권한이 없는 N건 제외")
+### 변경
+- itma: 페이지 제목 "자산 관리" 삭제(화면 낭독기용 제목 유지), 대시보드·내구연한·변경이력을 아이콘 버튼으로 툴바 '보기' 묶음에 이동 (`templates/ITMA/index.html`)
+- itma: 툴바를 아이콘 버튼 + 6묶음(모드·보기·편집·파일·필터·컬럼)으로 재구성 — 한국어 `aria-label`·툴팁(마우스·키보드), 36×36px, 비활성 버튼은 `aria-disabled`로 사유 안내, 좁은 화면 줄바꿈
+- itma: 관리 열을 맨 오른쪽 고정(sticky)·아이콘화(조회: 상세정보 보기 / 수정: 상세정보·수정), 저장된 컬럼 순서 보존하며 관리 열만 맨 끝으로
+- itma: 삭제 후 선택 해제는 삭제한 항목만(이전: 선택 전체 해제)
+- `?v=`: `itma.css`·`itma-handler.js` 20261204a
+### 수정
+- itma: 목록 카드의 닫는 태그 누락으로 모달들이 카드 안에 있던 마크업 오류 (`templates/ITMA/sections/itma_page.html`)
+### 삭제
+- itma: 사업장 탭 스타일 `.itma-site-tab*` (`static/css/itma.css`)
+### 검증
+- `node --check`, Jinja 5종 파싱, 규약 id 대조(17/17)
+- Chrome 화면 확인(데이터 변경 없음): 조회/수정 모드 전환·저장·안내, 상세 모달 읽기 전용/편집, 관리 열 sticky·아이콘, 사업장 카드 클릭·키보드·compact·'+N개 더보기'(탭 내부 가짜 데이터 8·16·44개), 툴팁·비활성 사유, 변경이력 복원 모드별, 폭 1200/900/560/320 가로 스크롤 없음, 콘솔 오류 0
+
 ## [1.4.2] - 2026-12-04 ([PLAN-20261204-01])
 ### 추가
 - docs: UI/UX 가이드 스킬 `ui-ux-pro-max` 설치(프로젝트 범위, `npx skills add https://github.com/nextlevelbuilder/ui-ux-pro-max-skill --skill ui-ux-pro-max`, MIT 라이선스 파일 포함) — 설치 출처·해시 `skills-lock.json` (`.claude/skills/ui-ux-pro-max/`)

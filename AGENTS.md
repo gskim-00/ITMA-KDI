@@ -1,6 +1,6 @@
 # AGENTS.md
 
-> 문서 버전: v1.0.5 · 최종 갱신: 2026-12-04
+> 문서 버전: v1.0.6 · 최종 갱신: 2026-12-04
 > 현재 프로그램 버전은 `VERSION` 파일, 변경 이력은 `CHANGELOG.md`, 작업 계획·로그는 `DOCS/`를 기준으로 합니다.
 
 ## 목적
@@ -46,6 +46,7 @@
 
 ### ITMA (`itma_bp`, `/itma`)
 - 화면: `/itma/` (자산 현황 대시보드, 데이터 `/dashboard/summary`), `/itma/assets/page` (자산 목록, 읽기 전용), `/itma/assets/new`·`/itma/assets/<id>/edit` (추가/수정 화면 — `itma-asset-form.js`)
+- 자산 목록 화면 구성(1.5.0): 맨 위 사업장 카드(`#itmaSiteTabs`, 7개 이상 compact, 13개 이상 두 줄 + '+N개 더보기'), 툴바 6묶음(모드·보기·편집·파일·필터·컬럼, 아이콘 버튼은 `aria-label`+`data-itma-tooltip`), **조회/수정 모드**(`#itmaPageCard[data-itma-mode]`, 주소 `?mode=` → 계정별 저장값 → 조회, 편집 권한 없으면 조회 고정 — 조회 모드는 편집 도구·상세 모달 편집·이력 복원 숨김), 관리 열 맨 오른쪽 고정(sticky)
 - 추가/수정 화면 API: `/assets/form-options`(다음 자산번호 `next_asset_code` 포함), `/assets/<id>/form-data`, `/assets/save` (기본·장비 정보 + 사용자 정의 컬럼 + 상세 스펙 `spec`·`spec_form_id`)
 - 자산번호: `asset_id` = 내부 자산 코드 `asset_code`(ITMA-0000), 등록·업로드 시 자동 부여, 수정·이력 복원으로 변경 불가
 - IP/Subnet `X.X.X.X/X`, Mac address `AA-BB-CC-DD-EE-FF` 형식 검사(`_validate_network_fields`)

@@ -2020,50 +2020,6 @@ body.itma-col-resizing {
 
 /* ===== v1.2.0: 목록 읽기 전용 · 사업장 탭 · 운영상태 · 대시보드 · 추가/수정 화면 ===== */
 
-/* 사업장별 조회 탭 */
-.itma-site-tabs {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 6px;
-}
-
-.itma-site-tab {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    padding: 6px 14px;
-    border: 1px solid #cbd5e1;
-    border-radius: 999px;
-    background: #fff;
-    color: #334155;
-    font-size: 0.875rem;
-    line-height: 1.2;
-}
-
-.itma-site-tab:hover {
-    border-color: #2563eb;
-    color: #2563eb;
-}
-
-.itma-site-tab.active {
-    background: #2563eb;
-    border-color: #2563eb;
-    color: #fff;
-}
-
-.itma-site-tab-count {
-    min-width: 22px;
-    padding: 1px 6px;
-    border-radius: 999px;
-    background: rgba(37, 99, 235, 0.1);
-    font-size: 0.75rem;
-    text-align: center;
-}
-
-.itma-site-tab.active .itma-site-tab-count {
-    background: rgba(255, 255, 255, 0.25);
-}
-
 /* 관리 컬럼 (상세정보 / 수정 버튼) */
 #itmaTable .itma-action-col,
 #itmaTable .itma-action-cell {
@@ -2244,4 +2200,487 @@ body.itma-col-resizing {
     border-radius: 6px;
     padding-top: 6px;
     padding-bottom: 6px;
+}
+
+
+/* ===== v1.5.0: 자산 목록 상단 재구성 — 사업장 카드·아이콘 툴바·조회/수정 모드·관리 열 (PLAN-20261204-02) ===== */
+
+/* 사업장 카드 영역 (페이지 맨 위, 대시보드 운영상태 카드 스타일 기준) */
+.itma-site-section {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-bottom: 16px;
+}
+
+.itma-site-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+    gap: 10px;
+}
+
+.itma-site-grid:empty {
+    display: none;
+}
+
+/* 사업장 7개 이상: 작게 (비율 숨김, 글자 0.8rem) */
+.itma-site-grid[data-density="compact"] {
+    grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+    gap: 8px;
+}
+
+.itma-site-card {
+    display: grid;
+    grid-template-columns: auto auto minmax(0, 1fr) auto;
+    grid-template-areas:
+        "icon name name check"
+        "icon count pct pct";
+    column-gap: 10px;
+    row-gap: 2px;
+    align-items: center;
+    width: 100%;
+    min-width: 0;
+    min-height: 64px;
+    height: auto;
+    padding: 10px 12px;
+    border: 1px solid #e2e8f0;
+    border-radius: 12px;
+    background: #fff;
+    color: #0f172a;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+    transition: box-shadow 0.15s ease, border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.itma-site-card[hidden] {
+    display: none !important;
+}
+
+.itma-site-card:hover {
+    border-color: #93c5fd;
+    box-shadow: 0 6px 16px rgba(15, 23, 42, 0.08);
+}
+
+.itma-site-card:focus-visible {
+    outline: 3px solid rgba(37, 99, 235, 0.45);
+    outline-offset: 2px;
+}
+
+.itma-site-card-icon {
+    grid-area: icon;
+    font-size: 1.35rem;
+    color: #64748b;
+    line-height: 1;
+}
+
+.itma-site-card.is-all .itma-site-card-icon {
+    color: #2563eb;
+}
+
+.itma-site-card.is-none .itma-site-card-icon {
+    color: #94a3b8;
+}
+
+/* 긴 이름은 줄바꿈 허용 (카드 높이는 내용에 맞춰 늘어남) */
+.itma-site-card-name {
+    grid-area: name;
+    min-width: 0;
+    font-size: 0.85rem;
+    color: #475569;
+    line-height: 1.25;
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+
+.itma-site-card-count {
+    grid-area: count;
+    font-size: 1.3rem;
+    font-weight: 700;
+    line-height: 1.1;
+}
+
+.itma-site-card-pct {
+    grid-area: pct;
+    align-self: end;
+    font-size: 0.75rem;
+    color: #64748b;
+    white-space: nowrap;
+}
+
+.itma-site-card-check {
+    grid-area: check;
+    align-self: start;
+    font-size: 1rem;
+    color: #2563eb;
+    line-height: 1;
+}
+
+/* 선택된 사업장: 테두리·배경 + 체크 아이콘 (색만으로 구분하지 않음) */
+.itma-site-card.active {
+    border-color: #2563eb;
+    background: #eff6ff;
+    box-shadow: inset 0 0 0 1px #2563eb;
+}
+
+.itma-site-card.active .itma-site-card-name {
+    color: #1e3a8a;
+    font-weight: 600;
+}
+
+.itma-site-grid[data-density="compact"] .itma-site-card {
+    min-height: 48px;
+    padding: 6px 10px;
+    column-gap: 8px;
+    border-radius: 10px;
+    font-size: 0.8rem;
+}
+
+.itma-site-grid[data-density="compact"] .itma-site-card-name {
+    font-size: 0.8rem;
+}
+
+.itma-site-grid[data-density="compact"] .itma-site-card-count {
+    font-size: 0.95rem;
+}
+
+.itma-site-grid[data-density="compact"] .itma-site-card-icon {
+    font-size: 1.05rem;
+}
+
+.itma-site-grid[data-density="compact"] .itma-site-card-pct {
+    display: none;
+}
+
+/* 더보기·접기 버튼 (그리드 아래 오른쪽) */
+.itma-site-more {
+    align-self: flex-end;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    min-height: 36px;
+    padding: 6px 14px;
+    border: 1px solid #cbd5e1;
+    border-radius: 999px;
+    background: #fff;
+    color: #1d4ed8;
+    font-size: 0.85rem;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.itma-site-more[hidden] {
+    display: none !important;
+}
+
+.itma-site-more:hover {
+    border-color: #2563eb;
+    background: #eff6ff;
+}
+
+.itma-site-more:focus-visible {
+    outline: 3px solid rgba(37, 99, 235, 0.45);
+    outline-offset: 2px;
+}
+
+/* 툴바: 묶음(섹션) 사이 세로 구분선, 간격 8px 이상 */
+.itma-page .itma-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 8px 0;
+}
+
+.itma-toolbar-section {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 0 12px;
+    border-left: 1px solid #dee2e6;
+}
+
+.itma-toolbar-section:first-child {
+    padding-left: 0;
+    border-left: 0;
+}
+
+/* 컬럼 묶음은 맨 오른쪽 */
+.itma-toolbar-columns {
+    margin-left: auto;
+    padding-right: 0;
+}
+
+.itma-toolbar .btn {
+    white-space: nowrap;
+}
+
+.itma-toolbar-group > .btn,
+.itma-toolbar-group > .btn-group > .btn {
+    min-height: 36px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+}
+
+/* 아이콘만 있는 버튼: 최소 36×36px */
+.itma-icon-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    min-width: 36px;
+    min-height: 36px;
+    padding: 0.25rem 0.5rem;
+    line-height: 1;
+}
+
+.itma-icon-btn > .bi,
+.itma-icon-combo > .bi {
+    font-size: 1rem;
+    line-height: 1;
+}
+
+.itma-split-toggle {
+    min-width: 28px;
+    min-height: 36px;
+}
+
+/* 필터 초기화 아이콘 (깔때기 + x) */
+.itma-icon-combo {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+}
+
+.itma-icon-combo > .itma-icon-combo-sub {
+    position: absolute;
+    right: -7px;
+    bottom: -5px;
+    font-size: 0.85rem;
+    font-weight: 700;
+}
+
+.itma-icon-btn:focus-visible,
+.itma-split-toggle:focus-visible,
+.itma-add-btn:focus-visible {
+    position: relative;
+    z-index: 3;
+}
+
+/* 비활성(aria-disabled): 키보드 포커스·툴팁은 유지하고 흐리게 표시, 클릭 차단은 JS가 담당 */
+.itma-icon-btn[aria-disabled="true"] {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+button.itma-icon-btn.disabled[aria-disabled="true"] {
+    pointer-events: auto;
+}
+
+button.itma-icon-btn.disabled[aria-disabled="true"]:hover,
+button.itma-icon-btn.disabled[aria-disabled="true"]:active {
+    color: var(--bs-btn-disabled-color);
+    background-color: var(--bs-btn-disabled-bg);
+    border-color: var(--bs-btn-disabled-border-color);
+}
+
+/* 선택 건수 배지 (일괄 수정·선택 삭제) */
+.itma-count-badge {
+    min-width: 18px;
+    padding: 2px 5px;
+    border-radius: 999px;
+    background: #2563eb;
+    color: #fff;
+    font-size: 0.7rem;
+    font-weight: 600;
+    line-height: 1.1;
+}
+
+#btnItmaDeleteSelected .itma-count-badge {
+    background: #dc3545;
+}
+
+/* 모드 스위치 (조회 | 수정) */
+.itma-mode-switch .btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 36px;
+    padding: 0.25rem 0.75rem;
+    font-weight: 600;
+}
+
+.itma-mode-hint {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 4px 8px;
+    border-radius: 6px;
+    background: #f1f5f9;
+    color: #475569;
+    font-size: 0.8rem;
+}
+
+.itma-mode-hint[hidden] {
+    display: none !important;
+}
+
+.itma-mode-hint:focus-visible {
+    outline: 2px solid #2563eb;
+    outline-offset: 2px;
+}
+
+/* 조회 모드(속성 없음 포함): 편집 도구 숨김 */
+[data-itma-mode="view"] .itma-edit-only,
+#itmaPageCard:not([data-itma-mode="edit"]) .itma-edit-only {
+    display: none !important;
+}
+
+/* 업로드가 숨겨져 다운로드만 남을 때 왼쪽 모서리 복원 */
+#itmaPageCard:not([data-itma-mode="edit"]) .itma-file-group > .btn-group {
+    margin-left: 0;
+}
+
+#itmaPageCard:not([data-itma-mode="edit"]) .itma-file-group > .btn-group > .btn {
+    border-top-left-radius: var(--bs-btn-border-radius);
+    border-bottom-left-radius: var(--bs-btn-border-radius);
+}
+
+/* 수정 모드 강조: 목록 카드 위쪽 테두리 */
+#itmaPageCard[data-itma-mode="edit"] {
+    border-top: 3px solid #d97706;
+}
+
+/* 관리 열: 맨 오른쪽 고정 (헤더·필터 행·본문 공통) */
+#itmaTable thead th[data-column="actions"],
+#itmaTable #itmaFilterRow th[data-column-key="actions"],
+#itmaTable tbody td[data-column="actions"] {
+    position: sticky;
+    right: 0;
+    width: 56px;
+    min-width: 56px;
+    white-space: nowrap;
+    /* border-collapse 표에서 sticky 칸의 테두리 영역이 비면 아래로 지나가는 칸 내용이 비쳐 보임 → 배경을 테두리까지 칠하고 테두리는 안쪽 그림자로 표시 */
+    background-clip: border-box;
+    box-shadow: inset 1px 0 0 #dee2e6, inset -1px 0 0 #dee2e6, inset 0 -1px 0 #dee2e6;
+}
+
+#itmaTable thead th[data-column="actions"],
+#itmaTable #itmaFilterRow th[data-column-key="actions"] {
+    z-index: 3;
+    background-color: #f8f9fa;
+}
+
+#itmaTable tbody td[data-column="actions"] {
+    z-index: 2;
+    background-color: #fff;
+}
+
+#itmaPageCard[data-itma-mode="edit"] #itmaTable thead th[data-column="actions"],
+#itmaPageCard[data-itma-mode="edit"] #itmaTable #itmaFilterRow th[data-column-key="actions"],
+#itmaPageCard[data-itma-mode="edit"] #itmaTable tbody td[data-column="actions"] {
+    width: 96px;
+    min-width: 96px;
+}
+
+/* 관리 열 왼쪽 그림자 (가로 스크롤 중 구분) */
+#itmaTable thead th[data-column="actions"]::before,
+#itmaTable #itmaFilterRow th[data-column-key="actions"]::before,
+#itmaTable tbody td[data-column="actions"]::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: -6px;
+    width: 6px;
+    pointer-events: none;
+    background: linear-gradient(to left, rgba(15, 23, 42, 0.1), rgba(15, 23, 42, 0));
+}
+
+/* 관리 열 아이콘 버튼: 32×32px 이상, 간격 4px */
+#itmaTable .itma-row-icon-btn.btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    min-width: 32px;
+    height: 32px;
+    padding: 0;
+    border: 1px solid #cbd5e1;
+    border-radius: 6px;
+    background: #fff;
+    color: #334155;
+    font-size: 0.95rem;
+    line-height: 1;
+    vertical-align: middle;
+}
+
+#itmaTable .itma-row-icon-btn.btn:hover {
+    border-color: #2563eb;
+    background: #eff6ff;
+    color: #1d4ed8;
+}
+
+#itmaTable .itma-row-icon-btn.btn:focus-visible {
+    outline: 2px solid #2563eb;
+    outline-offset: 1px;
+    box-shadow: none;
+}
+
+#itmaTable .itma-row-icon-btn + .itma-row-icon-btn {
+    margin-left: 4px;
+}
+
+#itmaTable .itma-action-buttons .itma-row-icon-btn + .itma-row-icon-btn {
+    margin-left: 0;
+}
+
+/* 반응형: 992px 미만 묶음 줄바꿈 */
+@media (max-width: 991.98px) {
+    .itma-toolbar-columns {
+        margin-left: 0;
+    }
+}
+
+/* 반응형: 576px 미만 사업장 2열, 모드 스위치 첫 줄, 묶음 안 버튼 줄바꿈 */
+@media (max-width: 575.98px) {
+    .itma-site-grid,
+    .itma-site-grid[data-density="compact"] {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 8px;
+    }
+
+    .itma-page .itma-toolbar {
+        gap: 8px;
+    }
+
+    .itma-toolbar-section,
+    .itma-toolbar-section:first-child {
+        padding: 0;
+        border-left: 0;
+    }
+
+    .itma-toolbar-mode {
+        flex-basis: 100%;
+    }
+
+    .itma-toolbar-group.btn-group {
+        flex-wrap: wrap;
+        row-gap: 4px;
+    }
+
+    .itma-page .itma-meta {
+        min-width: 0;
+        flex-wrap: wrap;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .itma-site-card,
+    .itma-site-more {
+        transition: none;
+    }
 }

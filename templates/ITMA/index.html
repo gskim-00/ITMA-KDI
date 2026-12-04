@@ -4,38 +4,14 @@
 
 {% block navbar_title %}ONE ITMA{% endblock %}
 {% block extra_css %}
-<link rel="stylesheet" href="{{ url_for('static', filename='css/itma.css') }}?v=20261125b">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/itma.css') }}?v=20261204a">
 {% endblock %}
 
 {% block sidebar %}{% endblock %}
 
 {% block page_title %}
-<div class="d-flex justify-content-between align-items-center mb-4">
-    <div class="section-title mb-0">
-        <i class="bi bi-file-earmark-spreadsheet"></i> 자산 관리
-    </div>
-    <div class="d-flex gap-2">
-        <div class="btn-group">
-            <a href="{{ url_for('itma.page') }}" class="btn btn-outline-success btn-sm">
-                <i class="bi bi-speedometer2"></i> 대시보드
-            </a>
-            <button type="button" class="btn btn-outline-success btn-sm dropdown-toggle dropdown-toggle-split" data-bs-toggle="dropdown" aria-expanded="false">
-                <span class="visually-hidden">대시보드 방식 선택</span>
-            </button>
-            <ul class="dropdown-menu dropdown-menu-end">
-                <li><a class="dropdown-item itma-dashboard-open-option" href="#" data-dashboard-mode="modal"><i class="bi bi-layout-sidebar-inset"></i> 모달로 보기</a></li>
-                <li><hr class="dropdown-divider"></li>
-                <li><a class="dropdown-item itma-dashboard-open-option" href="#" data-dashboard-mode="window" data-refresh-minutes="5"><i class="bi bi-box-arrow-up-right"></i> 새 창</a></li>
-            </ul>
-        </div>
-        <button type="button" id="btnOpenItmaDurability" class="btn btn-outline-danger btn-sm">
-            <i class="bi bi-exclamation-diamond"></i> 내구연한
-        </button>
-        <button type="button" id="btnOpenItmaHistory" class="btn btn-outline-primary btn-sm">
-            <i class="bi bi-clock-history"></i> 변경이력
-        </button>
-    </div>
-</div>
+{# 시각적 제목은 제거하고 화면 낭독기용 제목만 유지 (보기 버튼은 itma_page.html 툴바 '보기' 묶음으로 이동) #}
+<h1 class="visually-hidden">자산 관리</h1>
 {% endblock %}
 
 {% block content %}
@@ -285,6 +261,8 @@
             </div>
 
             <div class="modal-body">
+                <!-- 조회 모드 안내 (itma-handler.js가 표시 여부 제어) -->
+                <div id="itmaDetailReadonlyNotice" class="alert alert-secondary py-2 small d-none" role="status">조회 모드입니다. 수정하려면 목록 위의 '수정'을 선택하세요.</div>
                 <div class="itma-detail-summary mb-3" id="itmaAssetDetailTarget">-</div>
                 <div class="itma-detail-feedback alert d-none" id="itmaAssetDetailFeedback" role="status" aria-live="polite"></div>
                 <div class="itma-detail-layout">
@@ -696,6 +674,8 @@
                 <small class="text-muted d-none" id="itmaAssetLicenseUpdatedInfo">-</small>
                 <div class="d-flex gap-2">
                     <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">닫기</button>
+                    <!-- 기본·장비 정보 화면 이동 (itma-handler.js가 href·표시 제어) -->
+                    <a id="itmaDetailBaseInfoLink" class="btn btn-sm btn-outline-secondary d-none align-self-center" href="#"><i class="bi bi-box-arrow-up-right" aria-hidden="true"></i> 기본·장비 정보 보기</a>
                     <button type="button" class="btn btn-primary" id="btnItmaAssetDetailSave"><i class="bi bi-save"></i> 저장</button>
                 </div>
             </div>
@@ -709,5 +689,5 @@
 <script>
 window.itmaInitialPermissions = {{ itma_permissions|tojson|safe if itma_permissions else '{}' }};
 </script>
-<script src="{{ url_for('static', filename='js/itma-handler.js') }}?v=20261201a"></script>
+<script src="{{ url_for('static', filename='js/itma-handler.js') }}?v=20261204a"></script>
 {% endblock %}

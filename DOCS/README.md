@@ -32,4 +32,4 @@
 | PLAN-20261201-01 | 비밀번호 정책 위반 시 화면 유지·입력란 경고, 사용자 정보 수정 창 버튼 표시 | 완료 | 1.4.1 | [COMPLETE/PLAN-20261201-01_password-inline-check-modal-footer.md](COMPLETE/PLAN-20261201-01_password-inline-check-modal-footer.md) |
 | PLAN-20261203-01 | WSL2 mirrored 네트워크 + Docker Engine으로 실제 접속 IP 인식 테스트 | 완료 | - | [COMPLETE/PLAN-20261203-01_wsl-mirrored-client-ip.md](COMPLETE/PLAN-20261203-01_wsl-mirrored-client-ip.md) |
 | PLAN-20261204-01 | UI/UX 스킬(ui-ux-pro-max) 설치 및 AGENTS.md 적용 | 완료 | 1.4.2 | [COMPLETE/PLAN-20261204-01_uiux-skill.md](COMPLETE/PLAN-20261204-01_uiux-skill.md) |
-| PLAN-20261204-02 | 자산 목록 화면 상단 재구성(사업장 카드·아이콘 툴바·조회/수정 모드·관리 열 이동) | 계획 | (1.5.0 예정) | [ACTIVE/PLAN-20261204-02_asset-list-layout.md](ACTIVE/PLAN-20261204-02_asset-list-layout.md) |
+| PLAN-20261204-02 | 자산 목록 화면 상단 재구성(사업장 카드·아이콘 툴바·조회/수정 모드·관리 열 이동) | 완료 | 1.5.0 | [COMPLETE/PLAN-20261204-02_asset-list-layout.md](COMPLETE/PLAN-20261204-02_asset-list-layout.md) |
