@@ -75,8 +75,8 @@
 - [x] 1-3. Ubuntu 테스트 서버 → 다른 기기 접속으로 실제 IP 확인
 - [x] 2-1. Docker Desktop의 Ubuntu 연결 해제, Docker Engine 설치
 - [x] 2-2. 테스트 컨테이너로 실제 IP 확인
-- [ ] 3-1. DB 백업, Docker Desktop ITMA 중지(볼륨 보존)
-- [ ] 3-2. Ubuntu Docker Engine으로 ITMA 실행·DB 복원
+- [x] 3-1. ~~DB 백업~~ 생략(사용자 지시: IP 필터 테스트용 새 DB 사용), Docker Desktop ITMA 중지 상태(볼륨 보존)
+- [x] 3-2. Ubuntu Docker Engine으로 ITMA 실행(새 DB, 복원 생략)
 - [ ] 3-3. 방화벽 30080·30443 허용, 다른 PC에서 접속 로그 IP·허용 IP 로그인 확인
 - [ ] 4. 결과 정리, 후속 계획(Nginx 신뢰 대역 등) 제안
 

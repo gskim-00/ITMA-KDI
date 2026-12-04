@@ -21,3 +21,5 @@
 | 2026-12-04 09:56 | 수정 | `ipecho` 재실행(`--restart unless-stopped`), Ubuntu 유지용 백그라운드 세션(`sleep infinity`) 실행. 이 PC localhost에서 31998 접속 시 `172.17.0.1`(docker0, 로컬 접속은 Docker 프록시 경유 — 예상된 값). 다른 기기 확인 재요청. Docker Desktop(ITMA)은 중지 상태 그대로 둠 | |
 | 2026-12-04 09:56 | 결정 | 3단계 진행 시 WSL 자동 종료 대책 필요(`.wslconfig` 유휴 종료 해제 또는 Windows 시작 시 Ubuntu 자동 실행) — 계획 보완 예정 | |
 | 2026-12-04 09:57 | 검증 | [2-2] 다른 기기(192.168.0.56)에서 `http://192.168.0.39:31998` 접속 → Docker 컨테이너가 `192.168.0.56`으로 인식(화면·컨테이너 로그). **Docker Engine 포트 공개(-p)를 거쳐도 실제 IP 유지, 2단계 성공**. 같은 PC localhost 접속은 `172.17.0.1` | |
+| 2026-12-04 09:59 | 결정 | 사용자 지시: 목적은 사용자 계정 IP 필터 동작 테스트이므로 DB 백업·복원 생략, Ubuntu Docker Engine에 **새 DB**로 ITMA만 실행(초기 관리자 계정 자동 생성). Docker Desktop은 중지 상태 유지, 기존 DB 볼륨은 손대지 않음. 3-1(백업)·DB 복원 단계 생략 | `DOCS/ACTIVE/PLAN-20261203-01_wsl-mirrored-client-ip.md` |
+| 2026-12-04 10:01 | 수정 | [3-2] Ubuntu Docker Engine에서 `docker compose up -d --build`(프로젝트 폴더 `/mnt/c/...` 그대로 사용, 새 DB 볼륨) → web·db·nginx 3개 정상, `https://localhost:30443/login` 200(Windows·Ubuntu 모두). 새 DB 계정은 초기 관리자 `admin` 1개. 테스트 컨테이너 `ipecho` 삭제 | `docker-compose.yml` |
