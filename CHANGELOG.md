@@ -6,6 +6,13 @@ ONE ITMA 변경 이력입니다. 버전 규칙과 작성 양식은 `AGENTS.md`�
 ## [Unreleased]
 - (다음 변경 사항을 여기에 먼저 적고, 배포 시 버전 번호를 붙입니다)
 
+## [1.4.2] - 2026-12-04 ([PLAN-20261204-01])
+### 추가
+- docs: UI/UX 가이드 스킬 `ui-ux-pro-max` 설치(프로젝트 범위, `npx skills add https://github.com/nextlevelbuilder/ui-ux-pro-max-skill --skill ui-ux-pro-max`, MIT 라이선스 파일 포함) — 설치 출처·해시 `skills-lock.json` (`.claude/skills/ui-ux-pro-max/`)
+- docs: AGENTS.md "UI 작업 원칙" — 화면 작업 시 스킬 우선 적용, 우선순위(사용자 요청 > AGENTS.md > 기존 화면 규칙 > 스킬 권장), 기존 스택(Bootstrap 5·한국어 문구) 유지, 구조 표에 스킬 경로 추가 (`AGENTS.md`)
+### 검증
+- 설치 전 저장소 검토(외부 통신·시스템 명령 없음), 설치본과 검토본 내용 동일(줄바꿈 제외), 검색 도구 `scripts/search.py` 실행 정상, Claude Code 스킬 목록에 표시
+
 ## [1.4.1] - 2026-12-01 ([PLAN-20261201-01])
 ### 수정
 - auth·admin: 비밀번호가 보안 정책에 맞지 않으면 작성 중인 화면을 벗어나던 문제 — 전송 전에 브라우저에서 같은 정책으로 검사해 화면을 유지하고 새 비밀번호 칸에 빨간 테두리·사유 표시(IP·MAC 오류 표시와 같은 방식). 신규 계정 등록, 사용자 정보 수정, 내 정보 변경, 프로필 비밀번호 변경, 강제 변경·초기 설정 화면 (`static/js/password-policy.js` 신규, `app.py`·`utils/helpers.py` `normalize_password_policy`, `templates/base.html`, `templates/force_change_password.html`, `templates/password_setup.html`, `static/js/user-manager.js`)

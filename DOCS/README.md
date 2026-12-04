@@ -31,3 +31,4 @@
 | PLAN-20261125-02 | 엑셀 자동 입력 컬럼 제외·비밀번호 정책 안내·사용자 권한 변경·자산번호 통일·입력 형식·화면 개선 | 완료 | 1.4.0 | [COMPLETE/PLAN-20261125-02_ui-policy-improvements.md](COMPLETE/PLAN-20261125-02_ui-policy-improvements.md) |
 | PLAN-20261201-01 | 비밀번호 정책 위반 시 화면 유지·입력란 경고, 사용자 정보 수정 창 버튼 표시 | 완료 | 1.4.1 | [COMPLETE/PLAN-20261201-01_password-inline-check-modal-footer.md](COMPLETE/PLAN-20261201-01_password-inline-check-modal-footer.md) |
 | PLAN-20261203-01 | WSL2 mirrored 네트워크 + Docker Engine으로 실제 접속 IP 인식 테스트 | 완료 | - | [COMPLETE/PLAN-20261203-01_wsl-mirrored-client-ip.md](COMPLETE/PLAN-20261203-01_wsl-mirrored-client-ip.md) |
+| PLAN-20261204-01 | UI/UX 스킬(ui-ux-pro-max) 설치 및 AGENTS.md 적용 | 완료 | 1.4.2 | [COMPLETE/PLAN-20261204-01_uiux-skill.md](COMPLETE/PLAN-20261204-01_uiux-skill.md) |

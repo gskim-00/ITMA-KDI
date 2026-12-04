@@ -1,6 +1,6 @@
 # AGENTS.md
 
-> 문서 버전: v1.0.4 · 최종 갱신: 2026-12-01
+> 문서 버전: v1.0.5 · 최종 갱신: 2026-12-04
 > 현재 프로그램 버전은 `VERSION` 파일, 변경 이력은 `CHANGELOG.md`, 작업 계획·로그는 `DOCS/`를 기준으로 합니다.
 
 ## 목적
@@ -32,6 +32,7 @@
 | `uploads/`, `backups/` | 업로드 파일, DB 백업 | |
 | `DOCS/` | 작업 계획(`ACTIVE`/`COMPLETE`), 작업 로그(`LOGS`), 양식(`TEMPLATES`) | 아래 "작업 문서화 규칙" |
 | `VERSION`, `CHANGELOG.md` | 현재 버전, 변경 이력 | 아래 "버전 관리 규칙" |
+| `.claude/skills/ui-ux-pro-max/`, `skills-lock.json` | UI/UX 가이드 스킬(서드파티, MIT)과 설치 출처·해시 기록 | 아래 "UI 작업 원칙". 업데이트는 내용 검토 후 `npx skills add …`로만 |
 
 > 이전 문서에 있던 `blueprints/project.py`, `blueprints/workcalendar.py`는 현재 존재하지 않습니다(ITMA로 이관 완료).
 
@@ -192,6 +193,17 @@ DOCS/
 - 신규 함수 작성 전 기존 함수/유틸 존재 여부를 먼저 검색하고, 가능하면 재사용 후 최소 범위로 확장
 - 주석은 한글로 작성
 - `ITMA.py`, `admin.py`, `itma-handler.js`는 파일이 크므로 수정 전 `rg -n "함수명"`으로 호출 경로 확인
+
+### UI 작업 원칙 (ui-ux-pro-max 스킬)
+- 화면에 보이는 것을 바꾸는 작업(템플릿 `templates/`, `static/css/`, 화면 동작 JS, 화면 구성 제안·리뷰)은 **`ui-ux-pro-max` 스킬을 먼저 적용**한다
+  - Claude Code: 스킬이 자동 인식됨(`.claude/skills/ui-ux-pro-max/`) — UI 작업 시작 시 스킬 호출
+  - 다른 에이전트: `.claude/skills/ui-ux-pro-max/SKILL.md`를 먼저 읽고, 필요하면 `python .claude/skills/ui-ux-pro-max/scripts/search.py "<검색어>" --domain ux` 로 규칙 조회
+- 우선 확인 항목: 접근성(라벨·대비 4.5:1·키보드·포커스), 터치 영역·로딩 피드백, 반응형(가로 스크롤 없음), 폼(보이는 라벨·필드 옆 오류·도움말), 상태 표시를 색만으로 구분하지 않기
+- **우선순위: 사용자 요청 > 이 AGENTS.md > 기존 화면 규칙 > 스킬 권장**
+  - 기존 스택 유지: Bootstrap 5 + Bootstrap Icons, 기존 CSS 클래스·색상, 한국어 문구. 스킬이 권하는 다른 프레임워크·폰트·스타일로 바꾸지 않음
+  - 전면 디자인 개편·새 디자인 시스템 도입은 사용자가 요청할 때만
+  - 스킬 검색어·출력에 실제 데이터(계정·IP·자산 정보 등)를 넣지 않음
+- 스킬 적용 결과(적용한 규칙·의도적으로 따르지 않은 권장과 이유)는 계획 문서 또는 로그에 한 줄로 남김
 
 ## 수정 전/후 체크리스트
 0. `DOCS/ACTIVE/`에 계획 문서 작성, `DOCS/LOGS/`에 로그 생성
