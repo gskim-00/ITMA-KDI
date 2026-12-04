@@ -73,8 +73,8 @@
 - [x] 1-1. `.wslconfig` mirrored 설정, WSL 재시작, Docker Desktop·ITMA 정상 확인
 - [x] 1-2. Hyper-V 방화벽 테스트 포트 허용 (사용자, 관리자 PowerShell) — 불필요: WSL Hyper-V 방화벽 미적용(`Enabled: False`) 상태라 규칙 없이 접속됨
 - [x] 1-3. Ubuntu 테스트 서버 → 다른 기기 접속으로 실제 IP 확인
-- [ ] 2-1. Docker Desktop의 Ubuntu 연결 해제, Docker Engine 설치
-- [ ] 2-2. 테스트 컨테이너로 실제 IP 확인
+- [x] 2-1. Docker Desktop의 Ubuntu 연결 해제, Docker Engine 설치
+- [x] 2-2. 테스트 컨테이너로 실제 IP 확인
 - [ ] 3-1. DB 백업, Docker Desktop ITMA 중지(볼륨 보존)
 - [ ] 3-2. Ubuntu Docker Engine으로 ITMA 실행·DB 복원
 - [ ] 3-3. 방화벽 30080·30443 허용, 다른 PC에서 접속 로그 IP·허용 IP 로그인 확인
@@ -98,7 +98,7 @@
 
 ## 8. 검증 방법
 - [x] 1단계: 다른 기기 접속 시 테스트 서버에 그 기기의 실제 IP 표시
-- [ ] 2단계: Docker 컨테이너에서도 실제 IP 표시
+- [x] 2단계: Docker 컨테이너에서도 실제 IP 표시
 - [ ] 3단계: 접속 로그에 실제 IP, 허용 IP 계정 로그인 성공(허용 대역)·실패(다른 대역), 자산 데이터·로그인 정상
 - [ ] 이 PC 자신에서 `localhost`로 접속하면 어떤 IP로 보이는지 기록(참고)
 

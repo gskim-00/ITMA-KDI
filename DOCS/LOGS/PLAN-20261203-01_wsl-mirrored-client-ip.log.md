@@ -17,3 +17,7 @@
 | 2026-12-03 17:58 | 검증 | [2-1] Ubuntu의 `docker`가 Docker Desktop에 연결되지 않음 확인(integration 해제 완료) | |
 | 2026-12-03 17:59 | 수정 | [2-1] Ubuntu에 Docker Engine 설치(공식 저장소, noble): engine 29.10.1, Compose v5.3.1, systemd 서비스 active, `user` 계정 docker 그룹 추가. Docker Desktop 연결 링크 `/usr/bin/docker` 제거 | Ubuntu `/etc/apt/sources.list.d/docker.list` |
 | 2026-12-03 17:59 | 수정 | [2-2] 테스트 컨테이너 `ipecho`(python:3-alpine, `-p 31998:31999`) 실행 — 다른 기기 접속 확인 대기. Docker Desktop ITMA는 영향 없음(`/login` 200) | |
+| 2026-12-04 09:56 | 이슈 | 사용자 "31998 접속 불가" 보고. 확인 결과 밤사이 WSL 전체 중지(Ubuntu·docker-desktop Stopped), `ipecho` 컨테이너 종료(재시작 정책 없음). WSL은 열린 세션이 없으면 배포판을 자동 종료함 | |
+| 2026-12-04 09:56 | 수정 | `ipecho` 재실행(`--restart unless-stopped`), Ubuntu 유지용 백그라운드 세션(`sleep infinity`) 실행. 이 PC localhost에서 31998 접속 시 `172.17.0.1`(docker0, 로컬 접속은 Docker 프록시 경유 — 예상된 값). 다른 기기 확인 재요청. Docker Desktop(ITMA)은 중지 상태 그대로 둠 | |
+| 2026-12-04 09:56 | 결정 | 3단계 진행 시 WSL 자동 종료 대책 필요(`.wslconfig` 유휴 종료 해제 또는 Windows 시작 시 Ubuntu 자동 실행) — 계획 보완 예정 | |
+| 2026-12-04 09:57 | 검증 | [2-2] 다른 기기(192.168.0.56)에서 `http://192.168.0.39:31998` 접속 → Docker 컨테이너가 `192.168.0.56`으로 인식(화면·컨테이너 로그). **Docker Engine 포트 공개(-p)를 거쳐도 실제 IP 유지, 2단계 성공**. 같은 PC localhost 접속은 `172.17.0.1` | |
